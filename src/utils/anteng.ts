@@ -618,20 +618,7 @@ export async function fetchMasterData(): Promise<{
       let idxJam = -1;
       const polaColMap: Record<string, number> = {};
 
-      for (let c = 0; c < cols.length; c++) {
-        const lbl = String(cols[c]?.label || cols[c]?.id || '').toUpperCase().trim();
-        if (lbl.includes('BUS') || lbl.includes('ARMADA') || lbl.includes('LAMBUNG') || lbl.includes('LB')) idxBus = c;
-        else if (lbl.includes('RIT')) idxRit = c;
-        else if (lbl.includes('POLA')) idxPola = c;
-        else if (lbl.includes('JAM') || lbl.includes('JADWAL') || lbl.includes('WAKTU') || lbl.includes('BERANGKAT')) idxJam = c;
-        else if (lbl.includes('REGULER') || lbl === 'REG') polaColMap['REGULER'] = c;
-        else if (lbl.includes('WEEKEND') || lbl.includes('MINGGU') || lbl.includes('LIBUR')) polaColMap['WEEKEND'] = c;
-        else if (lbl.includes('LIBUR1') || lbl.includes('LIBUR_1')) polaColMap['LIBUR1'] = c;
-        else if (lbl.includes('LIBUR2') || lbl.includes('LIBUR_2')) polaColMap['LIBUR2'] = c;
-      }
-
-      let startRow = 0;
-      if (idxBus === -1 && rows.length > 0) {
+      if (rows.length > 0) {
         const fc = rows[0]?.c || [];
         for (let c = 0; c < fc.length; c++) {
           const lbl = getGvizCellText(fc[c]).toUpperCase().trim();
@@ -639,16 +626,18 @@ export async function fetchMasterData(): Promise<{
           else if (lbl.includes('RIT')) idxRit = c;
           else if (lbl.includes('POLA')) idxPola = c;
           else if (lbl.includes('JAM') || lbl.includes('JADWAL') || lbl.includes('WAKTU') || lbl.includes('BERANGKAT')) idxJam = c;
-          else if (lbl.includes('REGULER')) polaColMap['REGULER'] = c;
-          else if (lbl.includes('WEEKEND')) polaColMap['WEEKEND'] = c;
-          else if (lbl.includes('LIBUR1')) polaColMap['LIBUR1'] = c;
-          else if (lbl.includes('LIBUR2')) polaColMap['LIBUR2'] = c;
+          else if (lbl.includes('REGULER') || lbl === 'REG') polaColMap['REGULER'] = c;
+          else if (lbl.includes('WEEKEND') || lbl.includes('MINGGU') || lbl.includes('LIBUR')) polaColMap['WEEKEND'] = c;
+          else if (lbl.includes('LIBUR1') || lbl.includes('LIBUR_1')) polaColMap['LIBUR1'] = c;
+          else if (lbl.includes('LIBUR2') || lbl.includes('LIBUR_2')) polaColMap['LIBUR2'] = c;
         }
-        if (idxBus !== -1 || idxRit !== -1) startRow = 1;
       }
 
-      if (idxBus === -1) idxBus = 0;
-      if (idxRit === -1) idxRit = 1;
+      let startRow = 1;
+      if (idxBus === -1) idxBus = 2;
+      if (idxRit === -1) idxRit = 3;
+      if (idxPola === -1) idxPola = 4;
+      if (idxJam === -1) idxJam = 5;
 
       for (let i = startRow; i < rows.length; i++) {
         const cells = rows[i]?.c || [];
