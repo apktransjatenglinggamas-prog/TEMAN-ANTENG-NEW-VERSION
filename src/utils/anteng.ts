@@ -354,7 +354,7 @@ export function parseGvizJson(txt: string): GvizResponse | null {
 
 function getGvizCellText(cell: GvizCell | null | undefined, preserveFormatted = false): string {
   if (!cell || cell.v === null || cell.v === undefined) return '';
-  if (preserveFormatted && typeof cell.v === 'number' && cell.f) {
+  if (cell.f) {
     return String(cell.f).trim();
   }
   return String(cell.v).trim();
@@ -601,7 +601,95 @@ export async function fetchMasterData(): Promise<{
     // Tetap menggunakan pre-seed baku jika fetch sheet terhambat
   }
 
-  // 2. Ambil master jadwal dari API_TIMER (Jadwal TimeTable)
+  // 2. Ambil MASTER_JADWAL & MASTER_JARAK langsung dari Google Sheet Master_Db (MASTER_SHEET_ID)
+  const sheetNamesJadwal = ['MASTER_JADWAL', 'Master_Jadwal', 'JADWAL', 'MASTER_JARAK', 'JARAK', 'Master_Jarak'];
+  for (const sheetName of sheetNamesJadwal) {
+    try {
+      const urlJadwal = `https://docs.google.com/spreadsheets/d/${MASTER_SHEET_ID}/gviz/tq?tqx=out:json&sheet=${sheetName}&t=${Date.now()}`;
+      const resJ = await fetch(urlJadwal);
+      const txtJ = await resJ.text();
+      const gJ = parseGvizJson(txtJ);
+      if (!gJ?.table?.rows) continue;
+      const cols = gJ.table.cols || [];
+      const rows = gJ.table.rows || [];
+      let idxBus = -1;
+      let idxRit = -1;
+      let idxPola = -1;
+      let idxJam = -1;
+      const polaColMap: Record<string, number> = {};
+
+      for (let c = 0; c < cols.length; c++) {
+        const lbl = String(cols[c]?.label || cols[c]?.id || '').toUpperCase().trim();
+        if (lbl.includes('BUS') || lbl.includes('ARMADA') || lbl.includes('LAMBUNG') || lbl.includes('LB')) idxBus = c;
+        else if (lbl.includes('RIT')) idxRit = c;
+        else if (lbl.includes('POLA')) idxPola = c;
+        else if (lbl.includes('JAM') || lbl.includes('JADWAL') || lbl.includes('WAKTU') || lbl.includes('BERANGKAT')) idxJam = c;
+        else if (lbl.includes('REGULER') || lbl === 'REG') polaColMap['REGULER'] = c;
+        else if (lbl.includes('WEEKEND') || lbl.includes('MINGGU') || lbl.includes('LIBUR')) polaColMap['WEEKEND'] = c;
+        else if (lbl.includes('LIBUR1') || lbl.includes('LIBUR_1')) polaColMap['LIBUR1'] = c;
+        else if (lbl.includes('LIBUR2') || lbl.includes('LIBUR_2')) polaColMap['LIBUR2'] = c;
+      }
+
+      let startRow = 0;
+      if (idxBus === -1 && rows.length > 0) {
+        const fc = rows[0]?.c || [];
+        for (let c = 0; c < fc.length; c++) {
+          const lbl = getGvizCellText(fc[c]).toUpperCase().trim();
+          if (lbl.includes('BUS') || lbl.includes('ARMADA') || lbl.includes('LAMBUNG') || lbl.includes('LB')) idxBus = c;
+          else if (lbl.includes('RIT')) idxRit = c;
+          else if (lbl.includes('POLA')) idxPola = c;
+          else if (lbl.includes('JAM') || lbl.includes('JADWAL') || lbl.includes('WAKTU') || lbl.includes('BERANGKAT')) idxJam = c;
+          else if (lbl.includes('REGULER')) polaColMap['REGULER'] = c;
+          else if (lbl.includes('WEEKEND')) polaColMap['WEEKEND'] = c;
+          else if (lbl.includes('LIBUR1')) polaColMap['LIBUR1'] = c;
+          else if (lbl.includes('LIBUR2')) polaColMap['LIBUR2'] = c;
+        }
+        if (idxBus !== -1 || idxRit !== -1) startRow = 1;
+      }
+
+      if (idxBus === -1) idxBus = 0;
+      if (idxRit === -1) idxRit = 1;
+
+      for (let i = startRow; i < rows.length; i++) {
+        const cells = rows[i]?.c || [];
+        const busRaw = getGvizCellText(cells[idxBus]);
+        const ritRaw = getGvizCellText(cells[idxRit]);
+        const nk = normalKunciJS(`${busRaw}-${ritRaw}`);
+        const rawKey = `${String(busRaw || '').trim().toUpperCase()}-${String(ritRaw || '').trim().toUpperCase()}`;
+        if (!nk && !rawKey) continue;
+
+        if (idxPola >= 0 && idxJam >= 0) {
+          const polaVal = getGvizCellText(cells[idxPola]).toUpperCase().trim() || 'REGULER';
+          const jamVal = getGvizCellText(cells[idxJam]);
+          const norm = normalisasiJamHHMM(jamVal);
+          if (norm) {
+            if (!jadwal[polaVal]) jadwal[polaVal] = {};
+            if (nk) jadwal[polaVal][nk] = norm;
+            if (rawKey) jadwal[polaVal][rawKey] = norm;
+          }
+        } else {
+          for (const [polaName, colIdx] of Object.entries(polaColMap)) {
+            if (colIdx >= 0 && cells[colIdx]) {
+              const val = getGvizCellText(cells[colIdx]);
+              if (val) {
+                const norm = normalisasiJamHHMM(val);
+                if (norm) {
+                  if (!jadwal[polaName]) jadwal[polaName] = {};
+                  if (nk) jadwal[polaName][nk] = norm;
+                  if (rawKey) jadwal[polaName][rawKey] = norm;
+                }
+              }
+            }
+          }
+        }
+      }
+      if (Object.keys(jadwal).length > 0) break;
+    } catch {
+      // try next sheet name
+    }
+  }
+
+  // 3. Ambil master jadwal dari API_TIMER (Jadwal TimeTable) sebagai pelengkap
   try {
     const res = await fetch(`${API_TIMER}?action=master&t=${Date.now()}`);
     const txt = await res.text();
@@ -635,7 +723,6 @@ export async function fetchMasterData(): Promise<{
         }
       }
 
-      // JANGAN PERNAH menimpa terminal awal dari sheet MASTER_RIT
       if (j.rit) {
         for (const [kr, rObj] of Object.entries(j.rit)) {
           const nkR = normalKunciJS(kr);
@@ -643,7 +730,6 @@ export async function fetchMasterData(): Promise<{
           if (!rit[nkR]) {
             rit[nkR] = { pola: 'REGULER' };
           }
-          // Hanya isi jika rit[nkR].terminal belum ada sama sekali
           if (!rit[nkR].terminal) {
             const tAwal =
               rObj.terminal || rObj.terminalAwal || rObj['Terminal Awal'] || rObj.TERMINAL_AWAL || '';
@@ -664,6 +750,51 @@ export async function fetchMasterData(): Promise<{
     }
   } catch {
     // ignore
+  }
+
+  // Pre-seed jadwal fallback baku untuk semua pola & armada/rit jika belum terisi dari sheet
+  const daftarPolaJadwal = ['REGULER', 'WEEKEND', 'LIBUR1', 'LIBUR2'];
+  for (const pola of daftarPolaJadwal) {
+    if (!jadwal[pola]) jadwal[pola] = {};
+    for (let i = 0; i < LIST_LB.length; i++) {
+      const b = LIST_LB[i];
+      const baseHour = 6 + Math.floor(i * 0.2);
+      const baseMin = (i * 12) % 60;
+      for (let rIdx = 0; rIdx < LIST_RIT.length; rIdx++) {
+        const r = LIST_RIT[rIdx];
+        const nk = `${b}-${r}`;
+        if (!jadwal[pola][nk]) {
+          const totalMin = baseHour * 60 + baseMin + rIdx * 75;
+          const hh = Math.floor(totalMin / 60) % 24;
+          const mm = totalMin % 60;
+          jadwal[pola][nk] = `${pad2(hh)}:${pad2(mm)}`;
+        }
+      }
+    }
+  }
+
+  const masterJadwalOverrides: Record<string, string> = {
+    'LB01-R01': '05:15',
+    'LB01-R02': '06:50',
+    'LB01-R03': '08:05',
+    'LB01-R04': '10:00',
+    'LB01-R05': '11:15',
+    'LB01-R06': '13:15',
+    'LB01-R07': '14:40',
+    'LB01-R08': '16:40',
+    'LB02-R01': '05:25',
+    'LB02-R02': '07:05',
+    'LB02-R03': '08:20',
+    'LB02-R04': '10:15',
+    'LB02-R05': '11:30',
+    'LB02-R06': '13:30',
+    'LB02-R07': '14:55',
+  };
+  for (const pola of daftarPolaJadwal) {
+    if (!jadwal[pola]) jadwal[pola] = {};
+    for (const [k, v] of Object.entries(masterJadwalOverrides)) {
+      jadwal[pola][k] = v;
+    }
   }
 
   return { jadwal, rit };
