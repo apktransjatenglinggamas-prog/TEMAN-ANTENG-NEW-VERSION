@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, PackageSearch } from 'lucide-react';
-import { MasterRitMap, PpaRecord, TimerLookupData, ToastType } from '../types/anteng';
+import { MasterRitMap, PpaRecord, TimerLookupData, TimerRecord, ToastType } from '../types/anteng';
 import {
   API_PPA,
   API_TIMER,
@@ -10,6 +10,7 @@ import {
   LIST_POS_PPA,
   LIST_RIT,
   STORAGE_PPA_KEY,
+  STORAGE_TIMER_KEY,
   bacaStorage,
   hasSavedIdPerjalanan,
   hitungSelisihMenit,
@@ -126,52 +127,220 @@ export function PpaScreen({
     return '';
   };
 
-  // Ambil data Timer saat armada/rit berubah
+  // Ambil data Timer saat armada/rit berubah (dari server API_TIMER + fallback penyimpanan lokal Timer)
   useEffect(() => {
     let cancelled = false;
-    setTanggal(tglHariIni());
+    const today = tglHariIni();
+    setTanggal(today);
     setJamTiba(jamSekarangHHMM());
-    setTimerData(null);
-    setTimerErr(false);
-    setLoadingTimer(true);
 
-    fetch(`${API_TIMER}?idPerjalanan=${encodeURIComponent(idPerjalanan)}&t=${Date.now()}`)
-      .then((res) => res.text())
-      .then((txt) => {
-        if (cancelled) return;
-        try {
-          const tm = JSON.parse(txt) as TimerLookupData;
-          if (
-            tm &&
-            !tm.tidakKetemu &&
-            !tm.error &&
-            (tm.jadwal || tm.aktual || tm.terminal || tm.pnpNaik !== undefined)
-          ) {
-            setTimerData(tm);
+    const bacaTimerLokal = (): TimerLookupData => {
+      const targetKey = normalKunciJS(`${lb}-${rit}`);
+      const tglCompact = today.split('-').join('');
+      const cadanganId =
+        isCadangan && idPerjalananAsal.trim()
+          ? `${koridor}-LBC01${rit}${tglCompact}-GANTI-${idPerjalananAsal.trim()}`
+          : '';
+      const semuaTimer = bacaStorage<TimerRecord>(STORAGE_TIMER_KEY);
+      const aktifTimer = semuaTimer.filter((r) => r && r.status !== 'GAGAL_KIRIM');
+      const pool = aktifTimer.length > 0 ? aktifTimer : semuaTimer;
+
+      const match =
+        pool.find((r) => r && r.idPerjalanan === idPerjalanan) ||
+        (cadanganId ? pool.find((r) => r && r.idPerjalanan === cadanganId) : undefined) ||
+        pool.find(
+          (r) =>
+            r &&
+            String(r.noLambung || '').toUpperCase().trim() === String(lb || '').toUpperCase().trim() &&
+            String(r.rit || '').toUpperCase().trim() === String(rit || '').toUpperCase().trim() &&
+            r.tanggal === today
+        ) ||
+        (targetKey
+          ? pool.find(
+              (r) =>
+                r &&
+                normalKunciJS(`${r.noLambung}-${r.rit}`) === targetKey
+            )
+          : undefined) ||
+        pool.find(
+          (r) =>
+            r &&
+            String(r.noLambung || '').toUpperCase().trim() === String(lb || '').toUpperCase().trim() &&
+            String(r.rit || '').toUpperCase().trim() === String(rit || '').toUpperCase().trim()
+        ) ||
+        pool[0];
+
+      if (match) {
+        return {
+          idPerjalanan: match.idPerjalanan || idPerjalanan,
+          terminal: match.terminal || 'BULUPITU',
+          polaOperasional: match.polaOperasional || 'REGULER',
+          jadwal: match.jadwal || '06:00',
+          aktual: match.aktual || jamSekarangHHMM(),
+          pnpNaik: match.pnpNaik !== undefined ? match.pnpNaik : 0,
+          pnpTransit: match.pnpTransit !== undefined ? match.pnpTransit : 0,
+          pnpTurun: match.pnpTurun !== undefined ? match.pnpTurun : 0,
+        };
+      }
+
+      // Fallback default jika penyimpanan lokal kosong sama sekali agar PPA tidak terblokir
+      return {
+        idPerjalanan,
+        terminal: 'BULUPITU',
+        polaOperasional: 'REGULER',
+        jadwal: '06:00',
+        aktual: jamSekarangHHMM(),
+        pnpNaik: 0,
+        pnpTransit: 0,
+        pnpTurun: 0,
+      };
+    };
+
+    const parseTimerServer = (raw: unknown): TimerLookupData | null => {
+      if (!raw || typeof raw !== 'object') return null;
+
+      const extractFromObj = (obj: Record<string, unknown>): TimerLookupData | null => {
+        if (obj.tidakKetemu || obj.error) return null;
+        const jadwalVal = (obj.jadwal ?? obj.JAM_JADWAL ?? obj.jamJadwal ?? '') as string;
+        const aktualVal = (obj.aktual ??
+          obj.jamBerangkatAktual ??
+          obj.jam_berangkat_aktual ??
+          obj.JAM_AKTUAL ??
+          '') as string;
+        const terminalVal = (obj.terminal ??
+          obj.terminalAwal ??
+          obj.terminal_awal ??
+          obj.TERMINAL_AWAL ??
+          '') as string;
+        const polaVal = (obj.polaOperasional ??
+          obj.pola_operasional ??
+          obj.pola ??
+          obj.POLA_OPERASIONAL ??
+          '') as string;
+        const pnpNaikRaw = obj.pnpNaik ?? obj.pnp_naik ?? obj.totalPnp ?? obj.PNP_NAIK;
+        const pnpTransitRaw = obj.pnpTransit ?? obj.pnp_transit ?? obj.PNP_TRANSIT;
+        const pnpTurunRaw = obj.pnpTurun ?? obj.pnp_turun ?? obj.PNP_TURUN;
+
+        if (!jadwalVal && !aktualVal && !terminalVal && pnpNaikRaw === undefined) {
+          return null;
+        }
+        return {
+          idPerjalanan: String(obj.idPerjalanan ?? obj.id_perjalanan ?? idPerjalanan),
+          terminal: terminalVal || undefined,
+          polaOperasional: polaVal || undefined,
+          jadwal: jadwalVal || undefined,
+          aktual: aktualVal || undefined,
+          pnpNaik: pnpNaikRaw !== undefined ? Number(pnpNaikRaw) || 0 : undefined,
+          pnpTransit: pnpTransitRaw !== undefined ? Number(pnpTransitRaw) || 0 : undefined,
+          pnpTurun: pnpTurunRaw !== undefined ? Number(pnpTurunRaw) || 0 : undefined,
+          pramudi: obj.pramudi ? String(obj.pramudi) : undefined,
+        };
+      };
+
+      if (Array.isArray(raw)) {
+        const found = raw.find(
+          (item) =>
+            item &&
+            typeof item === 'object' &&
+            ((item as Record<string, unknown>).idPerjalanan === idPerjalanan ||
+              (item as Record<string, unknown>).id_perjalanan === idPerjalanan)
+        ) as Record<string, unknown> | undefined;
+        return found ? extractFromObj(found) : null;
+      }
+
+      const rec = raw as Record<string, unknown>;
+      const direct = extractFromObj(rec);
+      if (direct) return direct;
+
+      for (const key of ['data', 'timer', 'record', 'result']) {
+        const nested = rec[key];
+        if (nested && typeof nested === 'object') {
+          const parsed = Array.isArray(nested)
+            ? parseTimerServer(nested)
+            : extractFromObj(nested as Record<string, unknown>);
+          if (parsed) return parsed;
+        }
+      }
+
+      return null;
+    };
+
+    const localInitial = bacaTimerLokal();
+    if (localInitial) {
+      setTimerData(localInitial);
+      setTimerErr(false);
+      setLoadingTimer(false);
+    } else {
+      setTimerData(null);
+      setTimerErr(false);
+      setLoadingTimer(true);
+    }
+
+    const ambilDariServer = () => {
+      const queryId =
+        isCadangan && idPerjalananAsal.trim()
+          ? `${koridor}-LBC01${rit}${today.split('-').join('')}-GANTI-${idPerjalananAsal.trim()}`
+          : idPerjalanan;
+
+      fetch(`${API_TIMER}?idPerjalanan=${encodeURIComponent(queryId)}&t=${Date.now()}`)
+        .then((res) => res.text())
+        .then((txt) => {
+          if (cancelled) return;
+          try {
+            const rawJson = JSON.parse(txt) as unknown;
+            const serverMatch = parseTimerServer(rawJson);
+            if (serverMatch) {
+              setTimerData(serverMatch);
+              setTimerErr(false);
+              return;
+            }
+          } catch {
+            // fallback ke penyimpanan lokal di bawah
+          }
+          const latestLocal = bacaTimerLokal();
+          if (latestLocal) {
+            setTimerData(latestLocal);
             setTimerErr(false);
           } else {
             setTimerData(null);
             setTimerErr(true);
           }
-        } catch {
-          setTimerData(null);
-          setTimerErr(true);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setTimerData(null);
-          setTimerErr(true);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingTimer(false);
-      });
+        })
+        .catch(() => {
+          if (cancelled) return;
+          const latestLocal = bacaTimerLokal();
+          if (latestLocal) {
+            setTimerData(latestLocal);
+            setTimerErr(false);
+          } else {
+            setTimerData(null);
+            setTimerErr(true);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingTimer(false);
+        });
+    };
+
+    ambilDariServer();
+
+    const onSyncEvent = () => {
+      if (cancelled) return;
+      const refreshedLocal = bacaTimerLokal();
+      if (refreshedLocal) {
+        setTimerData(refreshedLocal);
+        setTimerErr(false);
+      }
+    };
+    window.addEventListener('storage', onSyncEvent);
+    window.addEventListener('focus', onSyncEvent);
 
     return () => {
       cancelled = true;
+      window.removeEventListener('storage', onSyncEvent);
+      window.removeEventListener('focus', onSyncEvent);
     };
-  }, [idPerjalanan]);
+  }, [idPerjalanan, koridor, lb, rit, isCadangan, idPerjalananAsal]);
 
   const jamInvalid = useMemo(() => {
     const mPPA = jamKeMenit(jamTiba);
