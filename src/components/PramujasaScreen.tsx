@@ -108,7 +108,6 @@ export function PramujasaScreen({
   const [lastWaMsg, setLastWaMsg] = useState('');
   const [sending, setSending] = useState(false);
   const [errorTotal, setErrorTotal] = useState<{ pnp: number; turun: number } | null>(null);
-  const [showPrintModal, setShowPrintModal] = useState(false);
 
   // === BARU: lipat/buka tiap blok jenis (biar halaman pendek di HP) ===
   // Default: hanya TUNAI terbuka, 3 lainnya tertutup.
@@ -1586,59 +1585,40 @@ export function PramujasaScreen({
                     disabled={lmbData.jumlahHalte === 0}
                     onClick={() => {
                       if (lmbData.jumlahHalte === 0) return;
-                      setShowPrintModal(true);
+                      const printContent = document.getElementById('print-lmb-area')?.innerHTML;
+                      if (!printContent) return;
+                      const win = window.open('', '_blank', 'width=400,height=600');
+                      if (win) {
+                        win.document.write(`
+                          <html>
+                            <head>
+                              <title>LMB - ${idPerjalanan}</title>
+                              <style>
+                                body { font-family: monospace; font-size: 12px; padding: 12px; color: #000; background: #fff; }
+                                table { width: 100%; border-collapse: collapse; margin-top: 4px; margin-bottom: 4px; }
+                                th, td { padding: 2px 4px; text-align: left; }
+                                th { border-bottom: 1px solid #000; }
+                                .text-right { text-align: right; }
+                                .font-bold { font-weight: bold; }
+                              </style>
+                            </head>
+                            <body>
+                              ${printContent}
+                            </body>
+                          </html>
+                        `);
+                        win.document.close();
+                        win.focus();
+                        setTimeout(() => {
+                          win.print();
+                          win.close();
+                        }, 250);
+                      }
                     }}
                     className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer shadow-sm"
                   >
                     🖨️ CETAK LMB (Thermal 80mm)
                   </button>
-                </div>
-              </div>
-            )}
-
-            {showPrintModal && (
-              <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-                <style>{`
-                  @media print {
-                    body * { visibility: hidden; }
-                    #print-modal-content, #print-modal-content * { visibility: visible; }
-                    #print-modal-content { position: absolute; left: 0; top: 0; width: 100%; background: #fff !important; padding: 0 !important; }
-                  }
-                `}</style>
-                <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col">
-                  <div className="flex items-center justify-between border-b pb-3">
-                    <h3 className="font-extrabold text-base text-slate-900">Preview Struk Thermal 80mm</h3>
-                    <button
-                      type="button"
-                      onClick={() => setShowPrintModal(false)}
-                      className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center font-bold text-slate-600 cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                  <div
-                    id="print-modal-content"
-                    className="flex-1 overflow-y-auto bg-amber-50/40 border border-slate-300 rounded-xl p-4 font-mono text-xs leading-relaxed space-y-3"
-                    dangerouslySetInnerHTML={{ __html: document.getElementById('print-lmb-area')?.innerHTML || '' }}
-                  />
-                  <div className="flex gap-3 pt-2 border-t">
-                    <button
-                      type="button"
-                      onClick={() => setShowPrintModal(false)}
-                      className="flex-1 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                    >
-                      Tutup
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        window.print();
-                      }}
-                      className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 font-extrabold text-white cursor-pointer shadow-sm"
-                    >
-                      🖨️ Cetak Dokumen
-                    </button>
-                  </div>
                 </div>
               </div>
             )}
