@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Moon, Sun } from 'lucide-react';
 import { KasirScreen } from './components/KasirScreen';
 import { LoginScreen } from './components/LoginScreen';
 import { LostFoundScreen } from './components/LostFoundScreen';
@@ -29,6 +30,19 @@ import {
 } from './utils/anteng';
 
 const ACTIVE_SESSION_KEY = 'anteng_active_session';
+const THEME_STORAGE_KEY = 'anteng_theme_mode';
+
+export type ThemeMode = 'night' | 'light';
+
+function readSavedTheme(): ThemeMode {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'light' || saved === 'night') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'night';
+}
 
 interface SavedSession {
   screen: ScreenId;
@@ -79,6 +93,7 @@ function writeSavedSession(session: SavedSession | null) {
 }
 
 export default function App() {
+  const [theme, setTheme] = useState<ThemeMode>(() => readSavedTheme());
   const [initialSession] = useState<SavedSession | null>(() => readSavedSession());
   const [screen, setScreen] = useState<ScreenId>(() => initialSession?.screen || 's1');
   const [asalLost, setAsalLost] = useState<ScreenId>(() => initialSession?.asalLost || 's2');
@@ -97,6 +112,19 @@ export default function App() {
   const [globalLoading, setGlobalLoading] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: ToastType } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'night' ? 'light' : 'night'));
+  }, []);
 
   useEffect(() => {
     writeSavedSession(
@@ -208,7 +236,37 @@ export default function App() {
   };
 
   return (
-    <>
+    <div
+      className={`min-h-screen transition-colors duration-200 ${
+        theme === 'night' ? 'bg-[#060d18] text-slate-100' : 'bg-slate-100 text-slate-900'
+      }`}
+    >
+      {/* Tombol Switch Night / Light Mode yang selalu mudah dijangkau */}
+      <div className="fixed top-3 right-3 z-40">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={theme === 'night' ? 'Ubah ke Light Mode' : 'Ubah ke Night Mode'}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-extrabold border shadow-md backdrop-blur-md transition-all cursor-pointer ${
+            theme === 'night'
+              ? 'bg-[#0c1829]/90 border-[#2b4c78] text-sky-300 hover:bg-[#11223a]'
+              : 'bg-white/95 border-slate-300 text-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          {theme === 'night' ? (
+            <>
+              <Moon className="w-3.5 h-3.5 text-sky-400" />
+              <span>Night Mode</span>
+            </>
+          ) : (
+            <>
+              <Sun className="w-3.5 h-3.5 text-amber-500" />
+              <span>Light Mode</span>
+            </>
+          )}
+        </button>
+      </div>
+
       {screen === 's1' && (
         <LoginScreen
           users={users}
@@ -217,6 +275,8 @@ export default function App() {
           onReloadUsers={loadUsers}
           onLoginSuccess={handleLoginSuccess}
           showToast={showToast}
+          theme={theme}
+          onToggleTheme={toggleTheme}
         />
       )}
 
@@ -277,7 +337,13 @@ export default function App() {
       )}
 
       {globalLoading && (
-        <div className="fixed inset-0 z-50 bg-white/90 flex items-center justify-center font-extrabold text-lg text-slate-900">
+        <div
+          className={`fixed inset-0 z-50 flex items-center justify-center font-extrabold text-lg ${
+            theme === 'night'
+              ? 'bg-[#060d18]/90 text-slate-100'
+              : 'bg-white/90 text-slate-900'
+          }`}
+        >
           Mengirim ke Database...
         </div>
       )}
@@ -299,10 +365,16 @@ export default function App() {
           {toast.msg}
         </div>
       )}
-      <footer className="py-3 text-center text-[11px] font-semibold text-slate-500 bg-slate-100">
-        dibuat Oleh Ali Setiadi
+      <footer
+        className={`py-3 text-center text-[11px] font-semibold transition-colors ${
+          theme === 'night'
+            ? 'text-slate-400 bg-[#060d18]'
+            : 'text-slate-500 bg-slate-100'
+        }`}
+      >
+        Dibuat Oleh Ali Setiadi
       </footer>
       <OfflineIndicator />
-    </>
+    </div>
   );
 }
