@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, PackageSearch } from 'lucide-react';
-import { MasterRitMap, PpaRecord, TimerLookupData, TimerRecord, ToastType } from '../types/anteng';
+import { MasterPosItem, MasterRitMap, PpaRecord, TimerLookupData, TimerRecord, ToastType } from '../types/anteng';
 import {
   API_PPA,
   API_TIMER,
@@ -12,13 +12,16 @@ import {
   STORAGE_PPA_KEY,
   STORAGE_TIMER_KEY,
   bacaStorage,
+  getAppsScriptJson,
   hasSavedIdPerjalanan,
   hitungSelisihMenit,
   jamKeMenit,
   jamSekarangHHMM,
   markSavedIdPerjalanan,
   normalKunciJS,
+  normalisasiJamHHMM,
   pad2,
+  postAppsScriptJson,
   tglHariIni,
   tulisStorage,
 } from '../utils/anteng';
@@ -30,6 +33,7 @@ interface PpaScreenProps {
   // MASTER_RIT — sumber ARAH. Dikirim dari App, sama seperti di PramujasaScreen.
   // JANGAN ambil arah dari MASTER_JADWAL. Kunci: LB + RIT -> { arah, terminal, terminalAkhir }.
   masterRit: MasterRitMap;
+  masterPos?: MasterPosItem[];
   onBackToLogin: () => void;
   onOpenLostFound: () => void;
   showToast: (msg: string, type?: ToastType) => void;
@@ -39,6 +43,7 @@ interface PpaScreenProps {
 export function PpaScreen({
   petugasNama,
   masterRit,
+  masterPos = [],
   onBackToLogin,
   onOpenLostFound,
   showToast,
@@ -72,8 +77,11 @@ export function PpaScreen({
   const [sending, setSending] = useState(false);
 
   const idPerjalanan = useMemo(
-    () => `${koridor}-${lb}${rit}${tanggal.split('-').join('')}`,
-    [koridor, lb, rit, tanggal]
+    () =>
+      isCadangan && idPerjalananAsal.trim()
+        ? `${koridor}-LBC01${rit}${tanggal.split('-').join('')}-GANTI-${idPerjalananAsal.trim()}`
+        : `${koridor}-${lb}${rit}${tanggal.split('-').join('')}`,
+    [koridor, lb, rit, tanggal, isCadangan, idPerjalananAsal]
   );
 
   // ===== ARAH dari MASTER_RIT (bukan MASTER_JADWAL, bukan ketikan manual) =====
@@ -96,7 +104,9 @@ export function PpaScreen({
   }, [pos]);
 
   const arahAktif = useMemo(() => {
-    if (ritInfo?.arah === 'BP' || ritInfo?.arah === 'BK') return ritInfo.arah;
+    const rawArah = String(ritInfo?.arah || '').toUpperCase().trim().replace(/[^A-Z]+/g, '_');
+    if (rawArah === 'BP' || rawArah === 'BK_BP') return 'BP';
+    if (rawArah === 'BK' || rawArah === 'BP_BK') return 'BK';
     if (ritInfo?.terminalAkhir) {
       const upAk = String(ritInfo.terminalAkhir).toUpperCase();
       if (upAk.includes('BULUPITU')) return 'BP';
@@ -104,6 +114,42 @@ export function PpaScreen({
     }
     return arahDariPos;
   }, [ritInfo, arahDariPos]);
+
+  const arahRuteMaster = useMemo(() => {
+    const rawArah = String(ritInfo?.arah || '').toUpperCase().trim().replace(/[^A-Z]+/g, '_');
+    if (rawArah === 'BK_BP' || rawArah === 'BP') return 'BK_BP';
+    if (rawArah === 'BP_BK' || rawArah === 'BK') return 'BP_BK';
+    if (ritInfo?.terminalAkhir) {
+      const upAk = String(ritInfo.terminalAkhir).toUpperCase();
+      if (upAk.includes('BULUPITU')) return 'BK_BP';
+      if (upAk.includes('BUKATEJA')) return 'BP_BK';
+    }
+    return '';
+  }, [ritInfo]);
+
+  const posSearah = useMemo(() => {
+    const sumberPos: MasterPosItem[] =
+      masterPos.length > 0
+        ? masterPos
+        : LIST_POS_PPA.map((p) => ({
+            pos: p.value.split('_')[0] || p.value,
+            arah: p.value.includes('BP_BK') ? 'BP_BK' : 'BK_BP',
+            lokasiPosPpa: p.value,
+          }));
+    if (!arahRuteMaster) return sumberPos;
+    const cocok = sumberPos.filter(
+      (item) => String(item.arah || '').toUpperCase().replace(/[^A-Z]+/g, '_') === arahRuteMaster
+    );
+    return cocok.length > 0 ? cocok : sumberPos;
+  }, [masterPos, arahRuteMaster]);
+
+  useEffect(() => {
+    if (posSearah.length === 0) return;
+    if (posSearah.some((p) => p.lokasiPosPpa === pos)) return;
+    const basePos = String(pos || '').split('_')[0].toUpperCase();
+    const sameBase = posSearah.find((p) => String(p.pos || '').toUpperCase() === basePos);
+    setPos((sameBase || posSearah[0]).lokasiPosPpa);
+  }, [posSearah, pos]);
 
   const arahKetemu = Boolean(arahAktif);
   const arahLabel = useMemo(() => {
@@ -134,65 +180,45 @@ export function PpaScreen({
     setTanggal(today);
     setJamTiba(jamSekarangHHMM());
 
-    const bacaTimerLokal = (): TimerLookupData => {
+    const bacaTimerLokal = (): TimerLookupData | null => {
       const targetKey = normalKunciJS(`${lb}-${rit}`);
       const tglCompact = today.split('-').join('');
       const cadanganId =
         isCadangan && idPerjalananAsal.trim()
           ? `${koridor}-LBC01${rit}${tglCompact}-GANTI-${idPerjalananAsal.trim()}`
           : '';
-      const semuaTimer = bacaStorage<TimerRecord>(STORAGE_TIMER_KEY);
-      const aktifTimer = semuaTimer.filter((r) => r && r.status !== 'GAGAL_KIRIM');
-      const pool = aktifTimer.length > 0 ? aktifTimer : semuaTimer;
+      const semuaTimer = bacaStorage<TimerRecord>(STORAGE_TIMER_KEY).filter(
+        (r) => r && r.status !== 'GAGAL_KIRIM'
+      );
 
       const match =
-        pool.find((r) => r && r.idPerjalanan === idPerjalanan) ||
-        (cadanganId ? pool.find((r) => r && r.idPerjalanan === cadanganId) : undefined) ||
-        pool.find(
+        semuaTimer.find((r) => r.idPerjalanan === idPerjalanan) ||
+        (cadanganId ? semuaTimer.find((r) => r.idPerjalanan === cadanganId) : undefined) ||
+        semuaTimer.find(
           (r) =>
-            r &&
+            String(r.koridor || '').toUpperCase().trim() === String(koridor || '').toUpperCase().trim() &&
             String(r.noLambung || '').toUpperCase().trim() === String(lb || '').toUpperCase().trim() &&
             String(r.rit || '').toUpperCase().trim() === String(rit || '').toUpperCase().trim() &&
             r.tanggal === today
         ) ||
         (targetKey
-          ? pool.find(
+          ? semuaTimer.find(
               (r) =>
-                r &&
-                normalKunciJS(`${r.noLambung}-${r.rit}`) === targetKey
+                normalKunciJS(`${r.noLambung}-${r.rit}`) === targetKey &&
+                r.tanggal === today
             )
-          : undefined) ||
-        pool.find(
-          (r) =>
-            r &&
-            String(r.noLambung || '').toUpperCase().trim() === String(lb || '').toUpperCase().trim() &&
-            String(r.rit || '').toUpperCase().trim() === String(rit || '').toUpperCase().trim()
-        ) ||
-        pool[0];
+          : undefined);
 
-      if (match) {
-        return {
-          idPerjalanan: match.idPerjalanan || idPerjalanan,
-          terminal: match.terminal || 'BULUPITU',
-          polaOperasional: match.polaOperasional || 'REGULER',
-          jadwal: match.jadwal || '06:00',
-          aktual: match.aktual || jamSekarangHHMM(),
-          pnpNaik: match.pnpNaik !== undefined ? match.pnpNaik : 0,
-          pnpTransit: match.pnpTransit !== undefined ? match.pnpTransit : 0,
-          pnpTurun: match.pnpTurun !== undefined ? match.pnpTurun : 0,
-        };
-      }
-
-      // Fallback default jika penyimpanan lokal kosong sama sekali agar PPA tidak terblokir
+      if (!match) return null;
       return {
-        idPerjalanan,
-        terminal: 'BULUPITU',
-        polaOperasional: 'REGULER',
-        jadwal: '06:00',
-        aktual: jamSekarangHHMM(),
-        pnpNaik: 0,
-        pnpTransit: 0,
-        pnpTurun: 0,
+        idPerjalanan: match.idPerjalanan || idPerjalanan,
+        terminal: match.terminal,
+        polaOperasional: match.polaOperasional,
+        jadwal: match.jadwal,
+        aktual: match.aktual,
+        pnpNaik: match.pnpNaik,
+        pnpTransit: match.pnpTransit,
+        pnpTurun: match.pnpTurun,
       };
     };
 
@@ -224,12 +250,15 @@ export function PpaScreen({
         if (!jadwalVal && !aktualVal && !terminalVal && pnpNaikRaw === undefined) {
           return null;
         }
+        const jadwalNorm = normalisasiJamHHMM(jadwalVal) || String(jadwalVal || '').trim();
+        const aktualNorm = normalisasiJamHHMM(aktualVal) || String(aktualVal || '').trim();
+
         return {
           idPerjalanan: String(obj.idPerjalanan ?? obj.id_perjalanan ?? idPerjalanan),
           terminal: terminalVal || undefined,
           polaOperasional: polaVal || undefined,
-          jadwal: jadwalVal || undefined,
-          aktual: aktualVal || undefined,
+          jadwal: jadwalNorm || undefined,
+          aktual: aktualNorm || undefined,
           pnpNaik: pnpNaikRaw !== undefined ? Number(pnpNaikRaw) || 0 : undefined,
           pnpTransit: pnpTransitRaw !== undefined ? Number(pnpTransitRaw) || 0 : undefined,
           pnpTurun: pnpTurunRaw !== undefined ? Number(pnpTurunRaw) || 0 : undefined,
@@ -265,16 +294,9 @@ export function PpaScreen({
       return null;
     };
 
-    const localInitial = bacaTimerLokal();
-    if (localInitial) {
-      setTimerData(localInitial);
-      setTimerErr(false);
-      setLoadingTimer(false);
-    } else {
-      setTimerData(null);
-      setTimerErr(false);
-      setLoadingTimer(true);
-    }
+    setTimerData(null);
+    setTimerErr(false);
+    setLoadingTimer(true);
 
     const ambilDariServer = () => {
       const queryId =
@@ -282,32 +304,25 @@ export function PpaScreen({
           ? `${koridor}-LBC01${rit}${today.split('-').join('')}-GANTI-${idPerjalananAsal.trim()}`
           : idPerjalanan;
 
-      fetch(`${API_TIMER}?idPerjalanan=${encodeURIComponent(queryId)}&t=${Date.now()}`)
-        .then((res) => res.text())
-        .then((txt) => {
+      void getAppsScriptJson<Record<string, unknown>>(
+        `${API_TIMER}?idPerjalanan=${encodeURIComponent(queryId)}&t=${Date.now()}`,
+        8000
+      )
+        .then((rawJson) => {
           if (cancelled) return;
-          try {
-            const rawJson = JSON.parse(txt) as unknown;
+          if (rawJson) {
+            if (rawJson.tidakKetemu === true) {
+              setTimerData(null);
+              setTimerErr(true);
+              return;
+            }
             const serverMatch = parseTimerServer(rawJson);
             if (serverMatch) {
               setTimerData(serverMatch);
               setTimerErr(false);
               return;
             }
-          } catch {
-            // fallback ke penyimpanan lokal di bawah
           }
-          const latestLocal = bacaTimerLokal();
-          if (latestLocal) {
-            setTimerData(latestLocal);
-            setTimerErr(false);
-          } else {
-            setTimerData(null);
-            setTimerErr(true);
-          }
-        })
-        .catch(() => {
-          if (cancelled) return;
           const latestLocal = bacaTimerLokal();
           if (latestLocal) {
             setTimerData(latestLocal);
@@ -326,11 +341,7 @@ export function PpaScreen({
 
     const onSyncEvent = () => {
       if (cancelled) return;
-      const refreshedLocal = bacaTimerLokal();
-      if (refreshedLocal) {
-        setTimerData(refreshedLocal);
-        setTimerErr(false);
-      }
+      ambilDariServer();
     };
     window.addEventListener('storage', onSyncEvent);
     window.addEventListener('focus', onSyncEvent);
@@ -476,12 +487,37 @@ export function PpaScreen({
       // code.gs PPA BARU membaca: arah (string), waktuTempuhMenit (angka),
       // headwayMenit (angka, null = BUS PERTAMA), lalu menghitung ulang headway
       // dari Sheet per grup TANGGAL+POS+ARAH dan menolak duplikat ID+POS+ARAH.
-      await fetch(API_PPA, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify(pl),
-      });
+      const res = await postAppsScriptJson(API_PPA, pl, 25000);
+
+      if (res.duplicate) {
+        showToast(
+          res.error || 'ID_PERJALANAN + POS + ARAH SUDAH ADA di database PPA.',
+          'err'
+        );
+        return;
+      }
+
+      if (!res.ok) {
+        const current = bacaStorage<PpaRecord>(STORAGE_PPA_KEY).filter(
+          (r) =>
+            !(
+              r.idPerjalanan === pl.idPerjalanan &&
+              r.pos === pl.pos &&
+              arahOfRecord(r) === arahAktif
+            )
+        );
+        const failed: PpaRecord = { ...pl, status: 'GAGAL_KIRIM' };
+        const updated = [failed, ...current];
+        tulisStorage(STORAGE_PPA_KEY, updated);
+        setRiwayat(updated);
+        showToast(
+          res.networkError
+            ? 'Gagal terhubung ke server. Data PPA disimpan lokal untuk dikirim ulang.'
+            : `Gagal simpan ke database PPA: ${res.error || 'Server error'}`,
+          'err'
+        );
+        return;
+      }
 
       const current = bacaStorage<PpaRecord>(STORAGE_PPA_KEY).filter(
         (r) =>
@@ -498,20 +534,6 @@ export function PpaScreen({
       setRiwayat(updated);
       setLastWaMsg(buildWaPpa(saved));
       showToast('Validasi PPA berhasil dikirim ke database!', 'ok');
-    } catch {
-      const current = bacaStorage<PpaRecord>(STORAGE_PPA_KEY).filter(
-        (r) =>
-          !(
-            r.idPerjalanan === pl.idPerjalanan &&
-            r.pos === pl.pos &&
-            arahOfRecord(r) === arahAktif
-          )
-      );
-      const failed: PpaRecord = { ...pl, status: 'GAGAL_KIRIM' };
-      const updated = [failed, ...current];
-      tulisStorage(STORAGE_PPA_KEY, updated);
-      setRiwayat(updated);
-      showToast('Gagal terhubung ke server. Data PPA disimpan lokal untuk dikirim ulang.', 'err');
     } finally {
       setSending(false);
       setGlobalLoading(false);
@@ -521,7 +543,7 @@ export function PpaScreen({
   const handleSimpan = async () => {
     if (sending) return;
     if (isCadangan && !idPerjalananAsal.trim()) {
-      showToast('Isi dulu Bus yang diganti (ID Perjalanan Asal) untuk LBC01.', 'warn');
+      showToast('Pilih dulu No. Lambung yang diganti untuk LBC01.', 'warn');
       return;
     }
     // Duplikat: ID + POS + ARAH. Cek riwayat lokal (kunci lengkap).
@@ -659,9 +681,9 @@ export function PpaScreen({
                 onChange={(e) => setPos(e.target.value)}
                 className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white"
               >
-                {LIST_POS_PPA.map((p) => (
-                  <option key={p.value} value={p.value}>
-                    {p.label}
+                {posSearah.map((p) => (
+                  <option key={p.lokasiPosPpa} value={p.lokasiPosPpa}>
+                    {p.lokasiPosPpa}
                   </option>
                 ))}
               </select>
@@ -725,8 +747,13 @@ export function PpaScreen({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1">Menggantikan Bus (ID Perjalanan Asal)</label>
-                <input type="text" placeholder="Contoh: KOR01-LB05R0320261127" value={idPerjalananAsal} onChange={(e) => setIdPerjalananAsal(e.target.value)} className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-white font-mono-num font-bold text-center" />
+                <label className="block text-xs font-extrabold text-slate-700 mb-1">Menggantikan No. Lambung (Bus Reguler)</label>
+                <select value={idPerjalananAsal} onChange={(e) => setIdPerjalananAsal(e.target.value)} className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white">
+                  <option value="">-- Pilih No. Lambung yang Diganti --</option>
+                  {LIST_LB.filter((b) => b !== 'LBC01' && b !== 'LBCO1').map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -792,10 +819,10 @@ export function PpaScreen({
                 </p>
                 <p>
                   Pola: <b>{timerData.polaOperasional || 'REGULER'}</b> | Jadwal:{' '}
-                  <b>{timerData.jadwal || '-'}</b>
+                  <b>{normalisasiJamHHMM(timerData.jadwal) || timerData.jadwal || '-'}</b>
                 </p>
                 <p className="font-extrabold text-blue-900">
-                  Jam Berangkat Aktual: {timerData.aktual || '-'}
+                  Jam Berangkat Aktual: {normalisasiJamHHMM(timerData.aktual) || timerData.aktual || '-'}
                 </p>
                 <p>
                   Total <b>{timerData.pnpNaik ?? 0}</b> | Transit <b>{timerData.pnpTransit ?? 0}</b>{' '}

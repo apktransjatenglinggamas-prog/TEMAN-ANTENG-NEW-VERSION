@@ -9,6 +9,7 @@ import {
   LIST_RIT,
   STORAGE_TIMER_KEY,
   bacaStorage,
+  getAppsScriptJson,
   getTerminalAwalFromMasterRit,
   hasSavedIdPerjalanan,
   jamKeMenit,
@@ -16,6 +17,7 @@ import {
   markSavedIdPerjalanan,
   normalisasiJamHHMM,
   pad2,
+  postAppsScriptJson,
   tglHariIni,
   tulisStorage,
 } from '../utils/anteng';
@@ -70,6 +72,7 @@ export function TimerScreen({
   const [reloadingMaster, setReloadingMaster] = useState(false);
   const [sending, setSending] = useState(false);
   const [serverDuplicate, setServerDuplicate] = useState(false);
+  const [serverConfirmedAbsent, setServerConfirmedAbsent] = useState(false);
 
   const idPerjalanan = useMemo(
     () =>
@@ -140,27 +143,26 @@ export function TimerScreen({
   useEffect(() => {
     let cancelled = false;
     setServerDuplicate(false);
-    fetch(`${API_TIMER}?idPerjalanan=${encodeURIComponent(idPerjalanan)}&t=${Date.now()}`)
-      .then((res) => res.text())
-      .then((txt) => {
-        if (cancelled) return;
-        try {
-          const tm = JSON.parse(txt) as TimerLookupData;
-          if (
-            tm &&
-            !tm.tidakKetemu &&
-            !tm.error &&
-            (tm.jadwal || tm.aktual || tm.terminal || tm.pnpNaik !== undefined)
-          ) {
-            setServerDuplicate(true);
-          }
-        } catch {
-          // ignore parse error
-        }
-      })
-      .catch(() => {
-        // ignore network error saat offline
-      });
+    setServerConfirmedAbsent(false);
+    void getAppsScriptJson<TimerLookupData>(
+      `${API_TIMER}?idPerjalanan=${encodeURIComponent(idPerjalanan)}&t=${Date.now()}`,
+      8000
+    ).then((tm) => {
+      if (cancelled || !tm) return;
+      if (tm.tidakKetemu) {
+        setServerConfirmedAbsent(true);
+        setServerDuplicate(false);
+        return;
+      }
+      if (
+        !tm.tidakKetemu &&
+        !tm.error &&
+        (tm.jadwal || tm.aktual || tm.terminal || tm.pnpNaik !== undefined)
+      ) {
+        setServerDuplicate(true);
+        setServerConfirmedAbsent(false);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -179,11 +181,12 @@ export function TimerScreen({
     [riwayat, idPerjalanan]
   );
 
-  // Kunci duplikat jika sudah tersimpan di lokal (bukan GAGAL_KIRIM), registry ID, atau di server
+  // Kunci duplikat jika ada di server, atau tersimpan di lokal saat server belum mengonfirmasi tidakKetemu
   const sudahTerkirim = Boolean(
-    (existingRecord && existingRecord.status !== 'GAGAL_KIRIM') ||
-      hasSavedIdPerjalanan(IDS_TIMER_KEY, idPerjalanan) ||
-      serverDuplicate
+    serverDuplicate ||
+      (!serverConfirmedAbsent &&
+        ((existingRecord && existingRecord.status !== 'GAGAL_KIRIM') ||
+          hasSavedIdPerjalanan(IDS_TIMER_KEY, idPerjalanan)))
   );
 
   const todayRiwayat = useMemo(
@@ -226,12 +229,32 @@ export function TimerScreen({
     setSending(true);
     setGlobalLoading(true);
     try {
-      await fetch(API_TIMER, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify(pl),
-      });
+      const res = await postAppsScriptJson(API_TIMER, pl, 25000);
+
+      if (res.duplicate) {
+        markSavedIdPerjalanan(IDS_TIMER_KEY, pl.idPerjalanan);
+        setServerDuplicate(true);
+        setServerConfirmedAbsent(false);
+        showToast('ID_PERJALANAN SUDAH ADA di database Timer.', 'err');
+        return;
+      }
+
+      if (!res.ok) {
+        const current = bacaStorage<TimerRecord>(STORAGE_TIMER_KEY).filter(
+          (r) => r.idPerjalanan !== pl.idPerjalanan
+        );
+        const failedRec: TimerRecord = { ...pl, status: 'GAGAL_KIRIM' };
+        const updated = [failedRec, ...current];
+        tulisStorage(STORAGE_TIMER_KEY, updated);
+        setRiwayat(updated);
+        showToast(
+          res.networkError
+            ? 'Gagal terhubung ke server. Data disimpan lokal dan dapat dikirim ulang.'
+            : `Gagal simpan ke database Timer: ${res.error || 'Server error'}`,
+          'err'
+        );
+        return;
+      }
 
       const current = bacaStorage<TimerRecord>(STORAGE_TIMER_KEY).filter(
         (r) => r.idPerjalanan !== pl.idPerjalanan
@@ -241,17 +264,10 @@ export function TimerScreen({
       markSavedIdPerjalanan(IDS_TIMER_KEY, pl.idPerjalanan);
       tulisStorage(STORAGE_TIMER_KEY, updated);
       setRiwayat(updated);
+      setServerDuplicate(true);
+      setServerConfirmedAbsent(false);
       setLastWaMsg(buildWaMessage(saved));
       showToast('Data Timer berhasil dikirim ke database!', 'ok');
-    } catch {
-      const current = bacaStorage<TimerRecord>(STORAGE_TIMER_KEY).filter(
-        (r) => r.idPerjalanan !== pl.idPerjalanan
-      );
-      const failedRec: TimerRecord = { ...pl, status: 'GAGAL_KIRIM' };
-      const updated = [failedRec, ...current];
-      tulisStorage(STORAGE_TIMER_KEY, updated);
-      setRiwayat(updated);
-      showToast('Gagal terhubung ke server. Data disimpan lokal dan dapat dikirim ulang.', 'err');
     } finally {
       setSending(false);
       setGlobalLoading(false);
@@ -261,15 +277,7 @@ export function TimerScreen({
   const handleSimpan = async () => {
     if (sending) return;
     if (isCadangan && !idPerjalananAsal.trim()) {
-      showToast('Isi dulu Bus yang diganti (ID Perjalanan Asal) untuk LBC01.', 'warn');
-      return;
-    }
-    const freshRiwayat = bacaStorage<TimerRecord>(STORAGE_TIMER_KEY);
-    const localDup = freshRiwayat.find(
-      (r) => r.idPerjalanan === idPerjalanan && r.status !== 'GAGAL_KIRIM'
-    );
-    if (localDup || hasSavedIdPerjalanan(IDS_TIMER_KEY, idPerjalanan) || serverDuplicate) {
-      showToast('ID_PERJALANAN SUDAH ADA', 'err');
+      showToast('Pilih dulu No. Lambung yang diganti untuk LBC01.', 'warn');
       return;
     }
     if (!jadwal) {
@@ -286,30 +294,38 @@ export function TimerScreen({
       return;
     }
 
-    // Verifikasi ulang ke server Timer sebelum kirim (timeout singkat agar tidak menghambat saat offline)
-    try {
-      const ctrl = new AbortController();
-      const timerId = window.setTimeout(() => ctrl.abort(), 3500);
-      const chkRes = await fetch(
-        `${API_TIMER}?idPerjalanan=${encodeURIComponent(idPerjalanan)}&t=${Date.now()}`,
-        { signal: ctrl.signal }
+    // Verifikasi ke server Timer sebelum kirim (timeout singkat agar tidak menghambat saat offline)
+    let confirmedAbsentOnServer = serverConfirmedAbsent;
+    const tm = await getAppsScriptJson<TimerLookupData>(
+      `${API_TIMER}?idPerjalanan=${encodeURIComponent(idPerjalanan)}&t=${Date.now()}`,
+      3500
+    );
+    if (tm && tm.tidakKetemu) {
+      confirmedAbsentOnServer = true;
+      setServerConfirmedAbsent(true);
+      setServerDuplicate(false);
+    } else if (
+      tm &&
+      !tm.tidakKetemu &&
+      !tm.error &&
+      (tm.jadwal || tm.aktual || tm.terminal || tm.pnpNaik !== undefined)
+    ) {
+      markSavedIdPerjalanan(IDS_TIMER_KEY, idPerjalanan);
+      setServerDuplicate(true);
+      setServerConfirmedAbsent(false);
+      showToast('ID_PERJALANAN SUDAH ADA', 'err');
+      return;
+    }
+
+    if (!confirmedAbsentOnServer) {
+      const freshRiwayat = bacaStorage<TimerRecord>(STORAGE_TIMER_KEY);
+      const localDup = freshRiwayat.find(
+        (r) => r.idPerjalanan === idPerjalanan && r.status !== 'GAGAL_KIRIM'
       );
-      window.clearTimeout(timerId);
-      const chkTxt = await chkRes.text();
-      const tm = JSON.parse(chkTxt) as TimerLookupData;
-      if (
-        tm &&
-        !tm.tidakKetemu &&
-        !tm.error &&
-        (tm.jadwal || tm.aktual || tm.terminal || tm.pnpNaik !== undefined)
-      ) {
-        markSavedIdPerjalanan(IDS_TIMER_KEY, idPerjalanan);
-        setServerDuplicate(true);
+      if (localDup || hasSavedIdPerjalanan(IDS_TIMER_KEY, idPerjalanan) || serverDuplicate) {
         showToast('ID_PERJALANAN SUDAH ADA', 'err');
         return;
       }
-    } catch {
-      // Lanjut jika server tidak dapat dihubungi (mode offline)
     }
 
     const now = new Date();
@@ -458,8 +474,13 @@ export function TimerScreen({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1">Menggantikan Bus (ID Perjalanan Asal)</label>
-                <input type="text" placeholder="Contoh: KOR01-LB05R0320261127" value={idPerjalananAsal} onChange={(e) => setIdPerjalananAsal(e.target.value)} className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-white font-mono-num font-bold text-center" />
+                <label className="block text-xs font-extrabold text-slate-700 mb-1">Menggantikan No. Lambung (Bus Reguler)</label>
+                <select value={idPerjalananAsal} onChange={(e) => setIdPerjalananAsal(e.target.value)} className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white">
+                  <option value="">-- Pilih No. Lambung yang Diganti --</option>
+                  {LIST_LB.filter((b) => b !== 'LBC01' && b !== 'LBCO1').map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>

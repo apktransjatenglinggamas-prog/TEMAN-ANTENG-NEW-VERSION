@@ -33,6 +33,14 @@ export interface MasterHalteItem {
   status: string;
 }
 
+export interface MasterPosItem {
+  pos: string;
+  arah: string; // 'BK_BP' | 'BP_BK'
+  lokasiPosPpa: string;
+  terminalAwal?: string;
+  terminalAkhir?: string;
+}
+
 export type MasterJadwalMap = Record<string, Record<string, string>>;
 export type MasterRitMap = Record<string, MasterRitInfo>;
 

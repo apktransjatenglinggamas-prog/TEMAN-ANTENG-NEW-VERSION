@@ -26,6 +26,7 @@ import {
 import { KasirRecord, KategoriCounts, KategoriKey, LostFoundData, ToastType } from '../types/anteng';
 import {
   API_KASIR,
+  API_PRAMUJASA,
   IDS_KASIR_KEY,
   KATEGORI_LIST,
   LIST_KORIDOR,
@@ -37,10 +38,12 @@ import {
   clearLfPhotoCache,
   emptyKategoriCounts,
   formatRupiah,
+  getAppsScriptJson,
   hasSavedIdPerjalanan,
   jamSekarangHHMM,
   kompresGambarFile,
   markSavedIdPerjalanan,
+  postAppsScriptJson,
   resolveLfPhotoUrl,
   tglHariIni,
   timestampSekarang,
@@ -49,11 +52,6 @@ import {
 } from '../utils/anteng';
 import { BrandLogo } from './BrandLogo';
 
-
-// KL1 TTD PRAMUJASA: URL deployment Apps Script PRAMUJASA (code.gs Pramujasa, bukan Kasir).
-// ISI INI dengan URL /exec deployment Pramujasa yang baru. Kalau masih kosong, aplikasi
-// otomatis pakai fallback API_KASIR ?action=getPramujasa (sudah ditambahkan di code.gs Kasir).
-const API_PRAMUJASA: string = '';
 
 const KASIR_DRAFT_KEY = 'anteng_kasir_draft';
 
@@ -566,33 +564,33 @@ const KL2_CSS = `
     .kl2-input, .kl2-input-lambung { border:none !important; }
   }
 `;
-function KL2Tabel({ rows, katKiri, katKanan, onRowChange }: { rows: KL2Row[]; katKiri: 'umum' | 'buruh'; katKanan: 'pelajar' | 'veteran'; onRowChange: (idx: number, kat: 'umum' | 'pelajar' | 'buruh' | 'veteran' | 'lambung', field: string, val: string) => void }) {
+function KL2Tabel({ rows, katKiri, katKanan }: { rows: KL2Row[]; katKiri: 'umum' | 'buruh'; katKanan: 'pelajar' | 'veteran' }) {
   const labelKiri = katKiri === 'umum' ? 'UMUM' : 'BURUH';
   const labelKanan = katKanan === 'pelajar' ? 'PELAJAR' : 'VETERAN';
   const tarifKiri = KL2_TARIF[katKiri];
   const tarifKanan = KL2_TARIF[katKanan];
-  const renderKatCells = (row: KL2Row, idx: number, kat: 'umum' | 'pelajar' | 'buruh' | 'veteran', tarif: number) => {
-    const v = row[kat];
+  const renderKatCells = (row: KL2Row, kat: 'umum' | 'pelajar' | 'buruh' | 'veteran', tarif: number) => {
+    const v = row[kat] || kl2EmptyKat();
     const h = kl2KatHitung(v, tarif);
-    const fields: Array<[keyof KL2KatInput, string]> = [['qris', 'QRIS'], ['tap', 'TAPPING'], ['siAnteng', 'SI ANTENG'], ['manual', 'MANUAL'], ['eTick', 'E-TICKETING']];
+    const fields: Array<keyof KL2KatInput> = ['qris', 'tap', 'siAnteng', 'manual', 'eTick'];
     return (
       <Fragment key={kat}>
-        {fields.map(([f]) => (
-          <td key={f} className="kl2-td"><input type="number" min={0} className="kl2-input" value={v[f] || ''} placeholder="0" onChange={(e) => onRowChange(idx, kat, f, e.target.value)} /></td>
+        {fields.map((f) => (
+          <td key={f} className="kl2-td">{v[f] || ''}</td>
         ))}
         <td className="kl2-td">{h.nonTunai || ''}</td><td className="kl2-td">{h.tunai || ''}</td><td className="kl2-td">{h.rpNon ? formatRupiah(h.rpNon) : ''}</td><td className="kl2-td">{h.rpTunai ? formatRupiah(h.rpTunai) : ''}</td><td className="kl2-td kl2-bold">{h.jumlah ? formatRupiah(h.jumlah) : ''}</td>
       </Fragment>
     );
   };
   const renderTotalCells = (row: KL2Row) => {
-    const a = kl2KatHitung(row[katKiri], tarifKiri);
-    const b = kl2KatHitung(row[katKanan], tarifKanan);
+    const a = kl2KatHitung(row[katKiri] || kl2EmptyKat(), tarifKiri);
+    const b = kl2KatHitung(row[katKanan] || kl2EmptyKat(), tarifKanan);
     const nt = a.nonTunai + b.nonTunai; const t = a.tunai + b.tunai; const rpN = a.rpNon + b.rpNon; const rpT = a.rpTunai + b.rpTunai;
     return (<Fragment><td className="kl2-td kl2-bold">{nt || ''}</td><td className="kl2-td kl2-bold">{t || ''}</td><td className="kl2-td kl2-bold">{(nt + t) || ''}</td><td className="kl2-td kl2-bold">{rpN ? formatRupiah(rpN) : ''}</td><td className="kl2-td kl2-bold">{rpT ? formatRupiah(rpT) : ''}</td><td className="kl2-td kl2-bold">{(rpN + rpT) ? formatRupiah(rpN + rpT) : ''}</td></Fragment>);
   };
   const sumKat = (kat: 'umum' | 'pelajar' | 'buruh' | 'veteran', tarif: number) => {
     let nt = 0, t = 0, rpN = 0, rpT = 0;
-    rows.forEach((r) => { const h = kl2KatHitung(r[kat], tarif); nt += h.nonTunai; t += h.tunai; rpN += h.rpNon; rpT += h.rpTunai; });
+    rows.forEach((r) => { const h = kl2KatHitung(r[kat] || kl2EmptyKat(), tarif); nt += h.nonTunai; t += h.tunai; rpN += h.rpNon; rpT += h.rpTunai; });
     return { nt, t, rpN, rpT, jumlah: rpN + rpT };
   };
   const sKiri = sumKat(katKiri, tarifKiri); const sKanan = sumKat(katKanan, tarifKanan);
@@ -622,16 +620,16 @@ function KL2Tabel({ rows, katKiri, katKanan, onRowChange }: { rows: KL2Row[]; ka
         {rows.map((row, idx) => (
           <tr key={idx}>
             <td className="kl2-td">{idx + 1}</td>
-            <td className="kl2-td"><input type="text" className="kl2-input-lambung" value={row.lambung} placeholder="LB.." onChange={(e) => onRowChange(idx, 'lambung', 'lambung', e.target.value)} /></td>
-            {renderKatCells(row, idx, katKiri, tarifKiri)}
-            {renderKatCells(row, idx, katKanan, tarifKanan)}
+            <td className="kl2-td font-bold">{row.lambung || ''}</td>
+            {renderKatCells(row, katKiri, tarifKiri)}
+            {renderKatCells(row, katKanan, tarifKanan)}
             {renderTotalCells(row)}
           </tr>
         ))}
         <tr>
           <td className="kl2-td kl2-bold" colSpan={2}>J U M L A H</td>
-          <td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKiri].qris || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKiri].tap || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKiri].siAnteng || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKiri].manual || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKiri].eTick || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{sKiri.nt || ''}</td><td className="kl2-td kl2-bold">{sKiri.t || ''}</td><td className="kl2-td kl2-bold">{sKiri.rpN ? formatRupiah(sKiri.rpN) : ''}</td><td className="kl2-td kl2-bold">{sKiri.rpT ? formatRupiah(sKiri.rpT) : ''}</td><td className="kl2-td kl2-bold">{sKiri.jumlah ? formatRupiah(sKiri.jumlah) : ''}</td>
-          <td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKanan].qris || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKanan].tap || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKanan].siAnteng || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKanan].manual || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKanan].eTick || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{sKanan.nt || ''}</td><td className="kl2-td kl2-bold">{sKanan.t || ''}</td><td className="kl2-td kl2-bold">{sKanan.rpN ? formatRupiah(sKanan.rpN) : ''}</td><td className="kl2-td kl2-bold">{sKanan.rpT ? formatRupiah(sKanan.rpT) : ''}</td><td className="kl2-td kl2-bold">{sKanan.jumlah ? formatRupiah(sKanan.jumlah) : ''}</td>
+          <td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKiri]?.qris || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKiri]?.tap || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKiri]?.siAnteng || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKiri]?.manual || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKiri]?.eTick || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{sKiri.nt || ''}</td><td className="kl2-td kl2-bold">{sKiri.t || ''}</td><td className="kl2-td kl2-bold">{sKiri.rpN ? formatRupiah(sKiri.rpN) : ''}</td><td className="kl2-td kl2-bold">{sKiri.rpT ? formatRupiah(sKiri.rpT) : ''}</td><td className="kl2-td kl2-bold">{sKiri.jumlah ? formatRupiah(sKiri.jumlah) : ''}</td>
+          <td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKanan]?.qris || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKanan]?.tap || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKanan]?.siAnteng || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKanan]?.manual || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{rows.reduce((a, r) => a + (r[katKanan]?.eTick || 0), 0) || ''}</td><td className="kl2-td kl2-bold">{sKanan.nt || ''}</td><td className="kl2-td kl2-bold">{sKanan.t || ''}</td><td className="kl2-td kl2-bold">{sKanan.rpN ? formatRupiah(sKanan.rpN) : ''}</td><td className="kl2-td kl2-bold">{sKanan.rpT ? formatRupiah(sKanan.rpT) : ''}</td><td className="kl2-td kl2-bold">{sKanan.jumlah ? formatRupiah(sKanan.jumlah) : ''}</td>
           <td className="kl2-td kl2-bold">{(sKiri.nt + sKanan.nt) || ''}</td><td className="kl2-td kl2-bold">{(sKiri.t + sKanan.t) || ''}</td><td className="kl2-td kl2-bold">{(sKiri.nt + sKanan.nt + sKiri.t + sKanan.t) || ''}</td><td className="kl2-td kl2-bold">{(sKiri.rpN + sKanan.rpN) ? formatRupiah(sKiri.rpN + sKanan.rpN) : ''}</td><td className="kl2-td kl2-bold">{(sKiri.rpT + sKanan.rpT) ? formatRupiah(sKiri.rpT + sKanan.rpT) : ''}</td><td className="kl2-td kl2-bold">{(sKiri.jumlah + sKanan.jumlah) ? formatRupiah(sKiri.jumlah + sKanan.jumlah) : ''}</td>
         </tr>
       </tbody>
@@ -641,16 +639,16 @@ function KL2Tabel({ rows, katKiri, katKanan, onRowChange }: { rows: KL2Row[]; ka
 function KL2SheetView({
   data,
   onClose,
-  onRowsChange,
   onShelterChange,
-  onAutoFill,
+  onShiftChange,
+  onTerminalChange,
   onSaveBeforePrint,
 }: {
-  data: KL2Data;
+  data: KL2Data & { terminalAwal: string };
   onClose: () => void;
-  onRowsChange: (rows: KL2Row[]) => void;
   onShelterChange: (s: KL2Shelter) => void;
-  onAutoFill: () => void;
+  onShiftChange: (s: string) => void;
+  onTerminalChange: (t: string) => void;
   onSaveBeforePrint?: () => void;
 }) {
   const [confirmPrint, setConfirmPrint] = useState(false);
@@ -658,26 +656,17 @@ function KL2SheetView({
   const grand = (() => {
     let nt = 0, t = 0, rpN = 0, rpT = 0;
     (['umum', 'pelajar', 'buruh', 'veteran'] as const).forEach((k) => {
-      data.rows.forEach((r) => { const h = kl2KatHitung(r[k], KL2_TARIF[k]); nt += h.nonTunai; t += h.tunai; rpN += h.rpNon; rpT += h.rpTunai; });
+      data.rows.forEach((r) => { const h = kl2KatHitung(r[k] || kl2EmptyKat(), KL2_TARIF[k]); nt += h.nonTunai; t += h.tunai; rpN += h.rpNon; rpT += h.rpTunai; });
     });
     return { nt, t, rpN, rpT, jumlah: rpN + rpT, tiket: nt + t };
   })();
-  const handleChange = (idx: number, kat: 'umum' | 'pelajar' | 'buruh' | 'veteran' | 'lambung', field: string, val: string) => {
-    const next = data.rows.map((r, i) => {
-      if (i !== idx) return r;
-      if (kat === 'lambung') return { ...r, lambung: val.toUpperCase() };
-      const n = Math.max(0, parseInt(val, 10) || 0);
-      return { ...r, [kat]: { ...(r[kat] as KL2KatInput), [field]: n } };
-    });
-    onRowsChange(next);
-  };
   const handleKlikCetakPdf = () => {
     onSaveBeforePrint?.();
     setConfirmPrint(true);
   };
   const handleLanjutCetak = () => {
     setConfirmPrint(false);
-    document.title = `KL2-${data.shelter}-${data.tanggal}-${data.shift}`;
+    document.title = `KL2-${data.shelter}-${data.tanggal}-${data.shift}-${data.terminalAwal}`;
     window.print();
   };
   return (
@@ -695,18 +684,30 @@ function KL2SheetView({
           </div>
         </div>
       )}
-      <div className="kl2-no-print">
+      <div className="kl2-no-print" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
         <button type="button" onClick={onClose} className="kl2-btn-abu">← KEMBALI</button>
-        <button type="button" onClick={onAutoFill} className="kl2-btn-biru">↺ ISI OTOMATIS DARI RIWAYAT HARI INI</button>
         <button type="button" onClick={handleKlikCetakPdf} className="kl2-btn-hijau">🖨 CETAK / SIMPAN PDF (KL2 Landscape)</button>
-      </div>
-      <div className="kl2-no-print" style={{ alignItems: 'center' }}>
-        <label style={{ fontWeight: 800, fontSize: 13 }}>Shelter / Sheet:</label>
-        <select value={data.shelter} onChange={(e) => onShelterChange(e.target.value as KL2Shelter)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontWeight: 800 }}>
-          <option value="PBG">PBG — Purbalingga</option>
-          <option value="PWT">PWT — Purwokerto</option>
-        </select>
-        <span style={{ fontSize: 12, color: '#475569' }}>Isi hanya 5 angka per kategori (QRIS, TAPPING, SI ANTENG, MANUAL, E-TICKETING) — sisanya hitung otomatis. KL2 ini rekap 1 hari + 1 shift + 1 shelter, 10 lambung.</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <label style={{ fontWeight: 800, fontSize: 13 }}>Shift:</label>
+          <select value={data.shift} onChange={(e) => onShiftChange(e.target.value)} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontWeight: 800 }}>
+            <option value="SHIFT 1">SHIFT 1</option>
+            <option value="SHIFT 2">SHIFT 2</option>
+          </select>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <label style={{ fontWeight: 800, fontSize: 13 }}>Terminal Awal:</label>
+          <select value={data.terminalAwal} onChange={(e) => onTerminalChange(e.target.value)} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontWeight: 800 }}>
+            <option value="Bukateja">Bukateja</option>
+            <option value="Bulupitu">Bulupitu</option>
+          </select>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <label style={{ fontWeight: 800, fontSize: 13 }}>Shelter / Sheet:</label>
+          <select value={data.shelter} onChange={(e) => onShelterChange(e.target.value as KL2Shelter)} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontWeight: 800 }}>
+            <option value="PBG">PBG — Purbalingga</option>
+            <option value="PWT">PWT — Purwokerto</option>
+          </select>
+        </div>
       </div>
       <div className="kl2-kertas">
         <div className="kl2-head-kanan">BRT.JATENG.08. REV</div>
@@ -716,16 +717,16 @@ function KL2SheetView({
         <table className="kl2-meta"><tbody>
           <tr><td style={{ width: 90, fontWeight: 700 }}>Hari</td><td>: {data.hari}</td><td style={{ width: 220, fontWeight: 700 }}>Shelter</td><td>: {data.shelter}</td></tr>
           <tr><td style={{ fontWeight: 700 }}>Tanggal</td><td>: {data.tanggal}</td><td style={{ fontWeight: 700 }}>Administrasi Kasir (Pengelola Pendapatan)</td><td>: {data.adminKasir}</td></tr>
-          <tr><td style={{ fontWeight: 700 }}>Shift</td><td>: {data.shift}</td><td></td><td></td></tr>
+          <tr><td style={{ fontWeight: 700 }}>Shift</td><td>: {data.shift}</td><td style={{ fontWeight: 700 }}>Terminal Awal</td><td>: {data.terminalAwal}</td></tr>
         </tbody></table>
-        <KL2Tabel rows={data.rows} katKiri="umum" katKanan="pelajar" onRowChange={handleChange} />
-        <KL2Tabel rows={data.rows} katKiri="buruh" katKanan="veteran" onRowChange={handleChange} />
+        <KL2Tabel rows={data.rows} katKiri="umum" katKanan="pelajar" />
+        <KL2Tabel rows={data.rows} katKiri="buruh" katKanan="veteran" />
         <table className="kl2-table"><tbody><tr>
           <td className="kl2-td kl2-bold kl2-kiri" colSpan={2}>JUMLAH TOTAL</td>
           <td className="kl2-td kl2-bold">{grand.nt || ''}</td><td className="kl2-td kl2-bold">{grand.t || ''}</td><td className="kl2-td kl2-bold">{grand.tiket || ''}</td><td className="kl2-td kl2-bold">{grand.rpN ? formatRupiah(grand.rpN) : ''}</td><td className="kl2-td kl2-bold">{grand.rpT ? formatRupiah(grand.rpT) : ''}</td><td className="kl2-td kl2-bold">{grand.jumlah ? formatRupiah(grand.jumlah) : ''}</td>
           <td className="kl2-td" colSpan={20} style={{ textAlign: 'left' }}>Tiket Non Tunai {grand.nt || 0} + Tiket Tunai {grand.t || 0} = TR {grand.tiket || 0} · Total {grand.jumlah ? formatRupiah(grand.jumlah) : 'Rp 0'}</td>
         </tr></tbody></table>
-        <p className="kl2-catatan">Catatan: di file Excel KL2, kategori yang ada hanya UMUM, PELAJAR, BURUH, VETERAN — LANSIA &amp; DISABILITAS tidak punya kolom, jadi tidak masuk KL2 ini. Tarif: UMUM Rp 5.000, PELAJAR / BURUH / VETERAN Rp 1.000. TR = total tiket (Non Tunai + Tunai).</p>
+        <p className="kl2-catatan">Catatan: Rekap otomatis dari riwayat setoran kasir berdasarkan Shift dan Terminal Awal. Tarif: UMUM Rp 5.000, PELAJAR / BURUH / VETERAN Rp 1.000. TR = total tiket (Non Tunai + Tunai).</p>
         <table className="kl2-bawah"><tbody>
           <tr><td></td><td></td><td style={{ textAlign: 'right' }}>{kota}, {data.tanggal}</td></tr>
           <tr><td></td><td className="kl2-ttd">Mengetahui,<br />ADMINISTRASI KANTOR (PENGELOLA DATA)<br /><br /><br />_______________________</td><td className="kl2-ttd">ADMINISTRASI KASIR (PENGELOLA PENDAPATAN)<br /><br /><br />_______________________<br />{data.adminKasir}</td></tr>
@@ -800,65 +801,6 @@ export function KasirScreen({
   const [showKL1, setShowKL1] = useState<boolean>(false);
   const [autoPrintKL1, setAutoPrintKL1] = useState<boolean>(false);
   const [showSavePrintConfirm, setShowSavePrintConfirm] = useState<boolean>(false);
-  // KL2: rekap 1 hari + 1 shift + 1 shelter (10 lambung). Disimpan di HP per tanggal+shift+shelter.
-  const [showKL2, setShowKL2] = useState<boolean>(false);
-  const [kl2Shelter, setKl2Shelter] = useState<KL2Shelter>('PBG');
-  const [kl2Rows, setKl2Rows] = useState<KL2Row[]>(() => Array.from({ length: 10 }, () => kl2EmptyRow()));
-  const kl2StorageKey = `anteng_kl2_${tanggal}_${shift}_${kl2Shelter}`;
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(kl2StorageKey);
-      if (raw) { const parsed = JSON.parse(raw) as KL2Row[]; if (Array.isArray(parsed) && parsed.length === 10) setKl2Rows(parsed); else setKl2Rows(Array.from({ length: 10 }, () => kl2EmptyRow())); }
-      else setKl2Rows(Array.from({ length: 10 }, () => kl2EmptyRow()));
-    } catch { setKl2Rows(Array.from({ length: 10 }, () => kl2EmptyRow())); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kl2StorageKey]);
-  useEffect(() => {
-    try { localStorage.setItem(kl2StorageKey, JSON.stringify(kl2Rows)); } catch {}
-  }, [kl2Rows, kl2StorageKey]);
-  // KL2: isi otomatis dari riwayat tersimpan hari ini + shift ini (tiap record = 1 baris lambung).
-  // Kalau riwayat kosong, pakai input KL1 yang sedang diisi sebagai baris 1.
-  const handleKl2AutoFill = () => {
-    const loose = (r: unknown) => r as unknown as Record<string, Record<string, number> | undefined>;
-    const rowDariRecord = (r: unknown, lambungFallback: string): KL2Row => {
-      const L = loose(r);
-      const ambil = (kat: string): KL2KatInput => {
-        const q = Number(L.rincianQrisPnp?.[kat]) || 0;
-        const tap = Number(L.rincianTapPnp?.[kat]) || 0;
-        const sia = Number(L.rincianSiAntengPnp?.[kat]) || 0;
-        const man = Number(L.rincianManualPnp?.[kat]) || 0;
-        const e = Number(L.rincianTunaiPnp?.[kat]) || 0;
-        // Data lama tanpa rincian QRIS/TAP/SI ANTENG: total Non-Tunai dianggap QRIS (sama seperti KL1).
-        const nt = Number(L.rincianNonTunaiPnp?.[kat]) || 0;
-        return { qris: (q + tap + sia === 0 && nt > 0) ? nt : q, tap, siAnteng: sia, manual: man, eTick: e };
-      };
-      const rec = r as { lb?: string; lambung?: string; koridor?: string };
-      return { lambung: String(rec.lb || rec.lambung || lambungFallback || '').toUpperCase(), umum: ambil('umum'), pelajar: ambil('pelajar'), buruh: ambil('buruh'), veteran: ambil('veteran') };
-    };
-    const tglIso = tanggal;
-    const shiftNorm = shift.toUpperCase().includes('2') ? 'SHIFT 2' : 'SHIFT 1';
-    const cocok = (riwayat as unknown as Array<Record<string, unknown>>).filter((r) => {
-      const t = String(r.tanggal || '');
-      const idp = String(r.idPerjalanan || '');
-      const cocokTgl = t === tglIso || idp.endsWith(tglIso.split('-').join(''));
-      const s = String(r.shift || '').toUpperCase();
-      const cocokShift = !s || s.includes('2') === shiftNorm.includes('2') || s === shiftNorm;
-      return cocokTgl && cocokShift;
-    });
-    const rowsBaru: KL2Row[] = Array.from({ length: 10 }, () => kl2EmptyRow());
-    cocok.slice(0, 10).forEach((r, i) => { rowsBaru[i] = rowDariRecord(r, lb); });
-    if (cocok.length === 0 && matriks.totalPnp > 0) {
-      rowsBaru[0] = { lambung: lb.toUpperCase(), umum: { qris: qrisPnp.umum || 0, tap: tapPnp.umum || 0, siAnteng: siAntengPnp.umum || 0, manual: manualPnp.umum || 0, eTick: tunaiPnp.umum || 0 }, pelajar: { qris: qrisPnp.pelajar || 0, tap: tapPnp.pelajar || 0, siAnteng: siAntengPnp.pelajar || 0, manual: manualPnp.pelajar || 0, eTick: tunaiPnp.pelajar || 0 }, buruh: { qris: qrisPnp.buruh || 0, tap: tapPnp.buruh || 0, siAnteng: siAntengPnp.buruh || 0, manual: manualPnp.buruh || 0, eTick: tunaiPnp.buruh || 0 }, veteran: { qris: qrisPnp.veteran || 0, tap: tapPnp.veteran || 0, siAnteng: siAntengPnp.veteran || 0, manual: manualPnp.veteran || 0, eTick: tunaiPnp.veteran || 0 } };
-    }
-    setKl2Rows(rowsBaru);
-    showToast(cocok.length > 0 ? `KL2 diisi otomatis dari ${cocok.length} riwayat hari ini.` : (matriks.totalPnp > 0 ? 'KL2 diisi dari input KL1 yang sedang diisi (baris 1).' : 'Tidak ada riwayat hari ini — isi manual 10 barisnya.'), cocok.length > 0 || matriks.totalPnp > 0 ? 'ok' : 'err');
-  };
-  const dataKL2: KL2Data = {
-    hari: (() => { try { return ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][new Date(Number(tanggal.slice(0, 4)), Number(tanggal.slice(5, 7)) - 1, Number(tanggal.slice(8, 10))).getDay()]; } catch { return '-'; } })(),
-    tanggal: `${tanggal.slice(8, 10)}-${tanggal.slice(5, 7)}-${tanggal.slice(0, 4)}`,
-    shift: shift.toUpperCase().includes('2') ? 'SHIFT 2' : 'SHIFT 1',
-    shelter: kl2Shelter, adminKasir: petugasNama, rows: kl2Rows,
-  };
   // KL1 TTD PRAMUJASA: nama dari DB_PRAMUJASA lewat API Pramujasa (kunci ID_PERJALANAN)
   const [pramujasaKL1, setPramujasaKL1] = useState<string>('');
   const [pramujasaKL1Loading, setPramujasaKL1Loading] = useState<boolean>(false);
@@ -987,6 +929,100 @@ export function KasirScreen({
   const [riwayat, setRiwayat] = useState<KasirRecord[]>(() =>
     bacaStorage<KasirRecord>(STORAGE_KASIR_KEY)
   );
+
+  const [showKL2, setShowKL2] = useState<boolean>(false);
+  const [kl2Shelter, setKl2Shelter] = useState<KL2Shelter>('PBG');
+  const [kl2Shift, setKl2Shift] = useState<string>(shift.toUpperCase().includes('2') ? 'SHIFT 2' : 'SHIFT 1');
+  const [kl2Terminal, setKl2Terminal] = useState<string>('Bukateja');
+
+  const kl2Rows = useMemo(() => {
+    const shiftNorm = kl2Shift.toUpperCase().includes('2') ? 'SHIFT 2' : 'SHIFT 1';
+    const targetTerm = kl2Terminal.toUpperCase();
+
+    const cocok = (riwayat as unknown as Array<Record<string, unknown>>).filter((r) => {
+      const t = String(r.tanggal || '');
+      const idp = String(r.idPerjalanan || '');
+      const cocokTgl = t === tanggal || idp.endsWith(tanggal.split('-').join(''));
+      const s = String(r.shift || '').toUpperCase();
+      const rNum = parseInt(String(r.rit || '').replace(/\D/g, ''), 10);
+      const isShift2 = s.includes('2') || (!isNaN(rNum) && rNum >= 5);
+      const cocokShift = shiftNorm.includes('2') ? isShift2 : !isShift2;
+
+      const lbName = String((r as { noLambung?: string; lb?: string }).noLambung || (r as { lb?: string }).lb || 'LB01').toUpperCase();
+      const ritName = String((r as { rit?: string }).rit || 'R01').toUpperCase();
+      const akhir = String(getTerminalAkhirFromMasterRit(lbName, ritName) || '').toUpperCase();
+      const awal = akhir.includes('BULUPITU') ? 'BUKATEJA' : 'BULUPITU';
+      const cocokTerm = awal.toUpperCase() === targetTerm;
+
+      return cocokTgl && cocokShift && cocokTerm;
+    });
+
+    const lambungMap: Record<string, {
+      umum: KL2KatInput;
+      pelajar: KL2KatInput;
+      buruh: KL2KatInput;
+      veteran: KL2KatInput;
+    }> = {};
+
+    const loose = (r: unknown) => r as unknown as Record<string, Record<string, number> | undefined>;
+
+    for (const r of cocok) {
+      const lbName = String((r as { noLambung?: string; lb?: string }).noLambung || (r as { lb?: string }).lb || 'LB01').toUpperCase();
+      if (!lambungMap[lbName]) {
+        lambungMap[lbName] = {
+          umum: kl2EmptyKat(),
+          pelajar: kl2EmptyKat(),
+          buruh: kl2EmptyKat(),
+          veteran: kl2EmptyKat(),
+        };
+      }
+      const L = loose(r);
+      const addKat = (katKey: 'umum' | 'pelajar' | 'buruh' | 'veteran') => {
+        const q = Number(L.rincianQrisPnp?.[katKey]) || 0;
+        const tap = Number(L.rincianTapPnp?.[katKey]) || 0;
+        const sia = Number(L.rincianSiAntengPnp?.[katKey]) || 0;
+        const man = Number(L.rincianManualPnp?.[katKey]) || 0;
+        const e = Number(L.rincianTunaiPnp?.[katKey]) || 0;
+        const nt = Number(L.rincianNonTunaiPnp?.[katKey]) || 0;
+        const finalQris = (q + tap + sia === 0 && nt > 0) ? nt : q;
+
+        lambungMap[lbName][katKey].qris += finalQris;
+        lambungMap[lbName][katKey].tap += tap;
+        lambungMap[lbName][katKey].siAnteng += sia;
+        lambungMap[lbName][katKey].manual += man;
+        lambungMap[lbName][katKey].eTick += e;
+      };
+
+      addKat('umum');
+      addKat('pelajar');
+      addKat('buruh');
+      addKat('veteran');
+    }
+
+    const keys = Object.keys(lambungMap).sort();
+    const rows: KL2Row[] = Array.from({ length: 10 }, () => kl2EmptyRow());
+    for (let i = 0; i < Math.min(keys.length, 10); i++) {
+      const b = keys[i];
+      rows[i] = {
+        lambung: b,
+        umum: lambungMap[b].umum,
+        pelajar: lambungMap[b].pelajar,
+        buruh: lambungMap[b].buruh,
+        veteran: lambungMap[b].veteran,
+      };
+    }
+    return rows;
+  }, [riwayat, tanggal, kl2Shift, kl2Terminal]);
+
+  const dataKL2: KL2Data & { terminalAwal: string } = {
+    hari: (() => { try { return ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][new Date(Number(tanggal.slice(0, 4)), Number(tanggal.slice(5, 7)) - 1, Number(tanggal.slice(8, 10))).getDay()]; } catch { return '-'; } })(),
+    tanggal: `${tanggal.slice(8, 10)}-${tanggal.slice(5, 7)}-${tanggal.slice(0, 4)}`,
+    shift: kl2Shift,
+    terminalAwal: kl2Terminal,
+    shelter: kl2Shelter,
+    adminKasir: petugasNama,
+    rows: kl2Rows,
+  };
   const [filterHariIni, setFilterHariIni] = useState(true);
   const [sending, setSending] = useState(false);
   const [photoBusyCount, setPhotoBusyCount] = useState(0);
@@ -1000,8 +1036,11 @@ export function KasirScreen({
 
 
   const idPerjalanan = useMemo(
-    () => `${koridor}-${lb}${rit}${tanggal.split('-').join('')}`,
-    [koridor, lb, rit, tanggal]
+    () =>
+      isCadangan && idPerjalananAsal.trim()
+        ? `${koridor}-LBC01${rit}${tanggal.split('-').join('')}-GANTI-${idPerjalananAsal.trim()}`
+        : `${koridor}-${lb}${rit}${tanggal.split('-').join('')}`,
+    [koridor, lb, rit, tanggal, isCadangan, idPerjalananAsal]
   );
 
 
@@ -1152,15 +1191,15 @@ export function KasirScreen({
     setPramujasaKL1Loading(true);
     const ambilDari = async (base: string): Promise<string> => {
       if (!base) return '';
-      try {
-        const r = await fetch(`${base}?action=getPramujasa&id_perjalanan=${encodeURIComponent(idPerjalanan)}`, { method: 'GET' });
-        const j = await r.json().catch(() => null);
-        return String((j && j.pramujasa) || '');
-      } catch { return ''; }
+      const j = await getAppsScriptJson<{ pramujasa?: string }>(
+        `${base}?action=getPramujasa&id_perjalanan=${encodeURIComponent(idPerjalanan)}&t=${Date.now()}`,
+        6000
+      );
+      return String((j && j.pramujasa) || '');
     };
     (async () => {
       let nama = await ambilDari(API_PRAMUJASA);
-      if (!nama && API_KASIR && API_KASIR !== API_PRAMUJASA) nama = await ambilDari(API_KASIR);
+      if (!nama && API_KASIR && String(API_KASIR) !== String(API_PRAMUJASA)) nama = await ambilDari(API_KASIR);
       if (batal) return;
       setPramujasaKL1(nama);
       setPramujasaKL1Loading(false);
@@ -1607,7 +1646,9 @@ export function KasirScreen({
   });
 
 
-  const kirimKasirKeServer = async (item: KasirRecord) => {
+  const kirimKasirKeServer = async (
+    item: KasirRecord
+  ): Promise<'ok' | 'duplicate' | 'error'> => {
     let dataLF = item.lostFoundData;
     if (item.adaLostFound && dataLF) {
       const f1 = resolveLfPhotoUrl(dataLF.ID_BARANG, 1, dataLF.FOTO_1 || dataLF.foto1) || '-';
@@ -1637,12 +1678,41 @@ export function KasirScreen({
 
     setSending(true);
     try {
-      await fetch(API_KASIR, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify(payload),
-      });
+      const res = await postAppsScriptJson(API_KASIR, payload, 25000);
+
+      if (res.duplicate) {
+        markSavedIdPerjalanan(IDS_KASIR_KEY, item.idPerjalanan);
+        const latest = bacaStorage<KasirRecord>(STORAGE_KASIR_KEY);
+        const updated = latest.filter(
+          (r) => r.idKasirTransaksi !== item.idKasirTransaksi || r.statusKirim === 'TERKIRIM'
+        );
+        tulisStorage(STORAGE_KASIR_KEY, updated);
+        setRiwayat(updated);
+        showToast(
+          `ID_PERJALANAN ${item.idPerjalanan} SUDAH ADA DI DB_KASIR. Simpan ditolak agar data tidak ganda.`,
+          'err'
+        );
+        return 'duplicate';
+      }
+
+      if (!res.ok) {
+        const latest = bacaStorage<KasirRecord>(STORAGE_KASIR_KEY);
+        const updated = latest.map((r) =>
+          r.idKasirTransaksi === item.idKasirTransaksi
+            ? { ...r, statusKirim: 'GAGAL_KIRIM' as const }
+            : r
+        );
+        tulisStorage(STORAGE_KASIR_KEY, updated);
+        setRiwayat(updated);
+        showToast(
+          res.networkError
+            ? 'Gagal terhubung ke server. Data tersimpan lokal.'
+            : `Gagal simpan ke database Kasir: ${res.error || 'Server error'}`,
+          'err'
+        );
+        return 'error';
+      }
+
       // Kunci ID_PERJALANAN agar tidak bisa disimpan ganda
       markSavedIdPerjalanan(IDS_KASIR_KEY, item.idPerjalanan);
       // Re-read storage terbaru agar tidak menimpa data lain (perbaikan race condition)
@@ -1661,14 +1731,7 @@ export function KasirScreen({
           : 'ID_PERJALANAN tersimpan! Setoran Kasir (DATA_KASIR) berhasil dikirim ke database.',
         'ok'
       );
-    } catch {
-      const latest = bacaStorage<KasirRecord>(STORAGE_KASIR_KEY);
-      const updated = latest.map((r) =>
-        r.idKasirTransaksi === item.idKasirTransaksi ? { ...r, statusKirim: 'GAGAL_KIRIM' as const } : r
-      );
-      tulisStorage(STORAGE_KASIR_KEY, updated);
-      setRiwayat(updated);
-      showToast('Gagal terhubung ke server. Data tersimpan lokal.', 'err');
+      return 'ok';
     } finally {
       setSending(false);
     }
@@ -1678,22 +1741,22 @@ export function KasirScreen({
   // === NOMOR 3 SAJA: cek duplikat ID_PERJALANAN langsung ke DB_KASIR (server) ===
   const cekIdPerjalananDiServer = async (): Promise<boolean> => {
     if (!API_KASIR) return false;
-    try {
-      const res = await fetch(
-        `${API_KASIR}?action=cek_id_perjalanan&id_perjalanan=${encodeURIComponent(idPerjalanan)}`,
-        { method: 'GET' }
-      );
-      const json = await res.json().catch(() => null);
-      return Boolean(json && (json.sudahAda === true || json.status === 'DUPLIKAT'));
-    } catch {
-      return false;
-    }
+    const json = await getAppsScriptJson<{ sudahAda?: boolean; status?: string }>(
+      `${API_KASIR}?action=cek_id_perjalanan&id_perjalanan=${encodeURIComponent(idPerjalanan)}&t=${Date.now()}`,
+      5000
+    );
+    return Boolean(
+      json &&
+        (json.sudahAda === true ||
+          json.status === 'DUPLIKAT' ||
+          json.status === 'duplicate')
+    );
   };
 
   const handleSimpan = async () => {
     if (sending) return;
     if (isCadangan && !idPerjalananAsal.trim()) {
-      showToast('Isi dulu Bus yang diganti (ID Perjalanan Asal) untuk LBC01.', 'warn');
+      showToast('Pilih dulu No. Lambung yang diganti untuk LBC01.', 'warn');
       return;
     }
     if (photoBusyCount > 0) {
@@ -1701,7 +1764,8 @@ export function KasirScreen({
       return;
     }
     if (existingFailedRecord && matriks.totalPnp === 0 && matriks.subPptPnp === 0 && !adaLF) {
-      await kirimKasirKeServer(existingFailedRecord);
+      const resendStatus = await kirimKasirKeServer(existingFailedRecord);
+      if (resendStatus === 'duplicate') return;
       saveTransactionPdfSimulation(existingFailedRecord);
       setShowSavePrintConfirm(true);
       return;
@@ -1835,7 +1899,11 @@ export function KasirScreen({
     setRiwayat(initialRiw);
     setShowNextBtn(true);
 
-    await kirimKasirKeServer(item);
+    const sendStatus = await kirimKasirKeServer(item);
+    if (sendStatus === 'duplicate') {
+      setShowNextBtn(false);
+      return;
+    }
     saveTransactionPdfSimulation(item);
     setShowSavePrintConfirm(true);
   };
@@ -2018,6 +2086,7 @@ export function KasirScreen({
 
   const handleSaveKL2ToStorage = () => {
     try {
+      const kl2StorageKey = `anteng_kl2_${tanggal}_${kl2Shift}_${kl2Shelter}`;
       localStorage.setItem(kl2StorageKey, JSON.stringify(kl2Rows));
       const kl2Map = JSON.parse(localStorage.getItem('anteng_kl2_saved') || '{}') as Record<string, unknown>;
       const savedEntry = { ...dataKL2, savedAt: timestampSekarang() };
@@ -2074,9 +2143,9 @@ export function KasirScreen({
       <KL2SheetView
         data={dataKL2}
         onClose={() => setShowKL2(false)}
-        onRowsChange={setKl2Rows}
         onShelterChange={setKl2Shelter}
-        onAutoFill={handleKl2AutoFill}
+        onShiftChange={setKl2Shift}
+        onTerminalChange={setKl2Terminal}
         onSaveBeforePrint={handleSaveKL2ToStorage}
       />
     );
@@ -2258,8 +2327,13 @@ export function KasirScreen({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1">Menggantikan Bus (ID Perjalanan Asal)</label>
-                <input type="text" placeholder="Contoh: KOR01-LB05R0320261127" value={idPerjalananAsal} onChange={(e) => setIdPerjalananAsal(e.target.value)} className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-white font-mono-num font-bold text-center" />
+                <label className="block text-xs font-extrabold text-slate-700 mb-1">Menggantikan No. Lambung (Bus Reguler)</label>
+                <select value={idPerjalananAsal} onChange={(e) => setIdPerjalananAsal(e.target.value)} className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white">
+                  <option value="">-- Pilih No. Lambung yang Diganti --</option>
+                  {LIST_LB.filter((b) => b !== 'LBC01' && b !== 'LBCO1').map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>

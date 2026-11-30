@@ -9,6 +9,7 @@ import { TimerScreen } from './components/TimerScreen';
 import {
   MasterHalteItem,
   MasterJadwalMap,
+  MasterPosItem,
   MasterPramudiItem,
   MasterRitMap,
   RoleType,
@@ -19,6 +20,7 @@ import {
 import {
   fetchMasterData,
   fetchMasterHalte,
+  fetchMasterPos,
   fetchMasterPramudi,
   fetchUserLoginSheet,
   normalRoleLogin,
@@ -90,6 +92,7 @@ export default function App() {
   const [masterRit, setMasterRit] = useState<MasterRitMap>({});
   const [masterPramudi, setMasterPramudi] = useState<MasterPramudiItem[]>([]);
   const [masterHalte, setMasterHalte] = useState<MasterHalteItem[]>([]);
+  const [masterPos, setMasterPos] = useState<MasterPosItem[]>([]);
 
   const [globalLoading, setGlobalLoading] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: ToastType } | null>(null);
@@ -131,10 +134,11 @@ export default function App() {
   }, []);
 
   const loadMaster = useCallback(async () => {
-    const [{ jadwal, rit }, pramudiList, halteList] = await Promise.all([
+    const [{ jadwal, rit }, pramudiList, halteList, posList] = await Promise.all([
       fetchMasterData(),
       fetchMasterPramudi(),
       fetchMasterHalte(),
+      fetchMasterPos(),
     ]);
     if (Object.keys(jadwal).length > 0) {
       setMasterJadwal(jadwal);
@@ -147,6 +151,9 @@ export default function App() {
     }
     if (halteList.length > 0) {
       setMasterHalte(halteList);
+    }
+    if (posList.length > 0) {
+      setMasterPos(posList);
     }
   }, []);
 
@@ -239,6 +246,7 @@ export default function App() {
         <PpaScreen
           petugasNama={petugasNama}
           masterRit={masterRit}
+          masterPos={masterPos}
           onBackToLogin={backToLogin}
           onOpenLostFound={() => openLostFound('s4')}
           showToast={showToast}

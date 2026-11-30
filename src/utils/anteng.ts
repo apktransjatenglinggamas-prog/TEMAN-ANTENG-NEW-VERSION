@@ -4,6 +4,7 @@ import {
   LostItemDisplay,
   MasterHalteItem,
   MasterJadwalMap,
+  MasterPosItem,
   MasterPramudiItem,
   MasterRitMap,
   PramujasaRecord,
@@ -11,7 +12,7 @@ import {
 } from '../types/anteng';
 
 export const API_TIMER =
-  'https://script.google.com/macros/s/AKfycbxqSjF9Skyr6fwDFQijUj4JbnnE2XHedI25u5FxOsCdCel9WR4rAUsxMbB-GeA4HQMu3w/exec';
+  'https://script.google.com/macros/s/AKfycbysmJSUHk8BVGWcUx4G-dGqQxti6h1OFl_FNiXLmjgNjXUY--IeglUrN0dfjjGbFATV/exec';
 export const API_PPA =
   'https://script.google.com/macros/s/AKfycbzw5uzwemAKd7VeJudTWqmxKU2fJ7PPtIvr-foo40TOsEf4OtEX6pJhb75keZOuDN_q/exec';
 export const API_PRAMUJASA =
@@ -327,7 +328,163 @@ interface GvizTable {
 }
 
 interface GvizResponse {
+  status?: string;
   table?: GvizTable;
+}
+
+export async function fetchWithTimeout(
+  url: string,
+  init?: RequestInit,
+  timeoutMs = 12000
+): Promise<Response> {
+  const ctrl = new AbortController();
+  const timerId = window.setTimeout(() => ctrl.abort(), timeoutMs);
+  const externalSignal = init?.signal;
+  const onExternalAbort = () => ctrl.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) ctrl.abort();
+    else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    window.clearTimeout(timerId);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
+
+function isHtmlErrorResponse(txt: string): boolean {
+  const trimmed = txt.trim();
+  if (!trimmed) return false;
+  return (
+    /^<!doctype/i.test(trimmed) ||
+    /^<html/i.test(trimmed) ||
+    /<(head|body|title)\b/i.test(trimmed) ||
+    /script function not found|syntaxerror:|referenceerror:|typeerror:|exception:/i.test(trimmed)
+  );
+}
+
+export interface AppsScriptPostResult {
+  ok: boolean;
+  duplicate?: boolean;
+  networkError?: boolean;
+  error?: string;
+  data?: Record<string, unknown> | null;
+  rawText?: string;
+}
+
+export async function getAppsScriptJson<T = Record<string, unknown>>(
+  url: string,
+  timeoutMs = 8000
+): Promise<T | null> {
+  if (!url) return null;
+  try {
+    const res = await fetchWithTimeout(url, { method: 'GET' }, timeoutMs);
+    if (!res.ok) return null;
+    const txt = await res.text();
+    if (!txt || isHtmlErrorResponse(txt)) return null;
+    return JSON.parse(txt) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function postAppsScriptJson(
+  url: string,
+  payload: unknown,
+  timeoutMs = 25000
+): Promise<AppsScriptPostResult> {
+  if (!url) {
+    return { ok: false, error: 'URL API server belum dikonfigurasi.' };
+  }
+  try {
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify(payload),
+      },
+      timeoutMs
+    );
+    const rawText = await res.text();
+    let resJson: Record<string, unknown> | null = null;
+    try {
+      resJson = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      resJson = null;
+    }
+
+    if (resJson === null && isHtmlErrorResponse(rawText)) {
+      return {
+        ok: false,
+        error: 'Server Apps Script mengembalikan halaman error.',
+        rawText,
+      };
+    }
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: String(
+          resJson?.error || resJson?.message || res.statusText || `HTTP ${res.status}`
+        ),
+        data: resJson,
+        rawText,
+      };
+    }
+
+    if (resJson) {
+      const st = String(resJson.status || resJson.result || '').toLowerCase().trim();
+      const isDuplicate =
+        st === 'duplicate' ||
+        st === 'duplikat' ||
+        resJson.sudahAda === true ||
+        resJson.duplicate === true;
+      if (isDuplicate) {
+        return {
+          ok: false,
+          duplicate: true,
+          error: String(resJson.error || resJson.message || 'ID_PERJALANAN SUDAH ADA'),
+          data: resJson,
+          rawText,
+        };
+      }
+
+      const isErr =
+        st === 'error' ||
+        st === 'err' ||
+        st === 'gagal' ||
+        resJson.success === false ||
+        resJson.ok === false ||
+        Boolean(resJson.error);
+      if (isErr) {
+        return {
+          ok: false,
+          error: String(resJson.error || resJson.message || 'Server error'),
+          data: resJson,
+          rawText,
+        };
+      }
+    } else if (/^(error|gagal|exception)\b/i.test(rawText.trim())) {
+      return {
+        ok: false,
+        error: rawText.trim().slice(0, 140),
+        rawText,
+      };
+    }
+
+    return { ok: true, data: resJson, rawText };
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    return {
+      ok: false,
+      networkError: true,
+      error: isAbort ? 'Koneksi ke server timeout.' : 'Gagal terhubung ke server.',
+    };
+  }
 }
 
 export function parseGvizJson(txt: string): GvizResponse | null {
@@ -386,10 +543,13 @@ export function readCachedUserLogin(): UserLoginRecord[] {
 
 export async function fetchUserLoginSheet(): Promise<UserLoginRecord[]> {
   const url = `https://docs.google.com/spreadsheets/d/${MASTER_SHEET_ID}/gviz/tq?tqx=out:json&sheet=USER_LOGIN&t=${Date.now()}`;
-  const res = await fetch(url);
+  const res = await fetchWithTimeout(url, undefined, 12000);
+  if (!res.ok) throw new Error(`HTTP ${res.status} saat membaca USER_LOGIN.`);
   const txt = await res.text();
   const g = parseGvizJson(txt);
-  if (!g?.table?.rows) throw new Error('Data USER_LOGIN kosong atau tidak terbaca.');
+  if (!g || g.status === 'error' || !g.table?.rows) {
+    throw new Error('Data USER_LOGIN kosong atau tidak terbaca.');
+  }
 
   const cols = g.table.cols || [];
   const rows = g.table.rows || [];
@@ -518,10 +678,11 @@ export async function fetchMasterData(): Promise<{
   // 1. Ambil MASTER_RIT langsung dari Google Sheet MASTER_RIT (Sumber Utama & Otoritatif)
   try {
     const urlRit = `https://docs.google.com/spreadsheets/d/${MASTER_SHEET_ID}/gviz/tq?tqx=out:json&sheet=MASTER_RIT&t=${Date.now()}`;
-    const resRit = await fetch(urlRit);
-    const txtRit = await resRit.text();
-    const g = parseGvizJson(txtRit);
-    if (g?.table?.rows) {
+    const resRit = await fetchWithTimeout(urlRit, undefined, 12000);
+    if (resRit.ok) {
+      const txtRit = await resRit.text();
+      const g = parseGvizJson(txtRit);
+      if (g && g.status !== 'error' && g.table?.rows) {
       const cols = g.table.cols || [];
       const rows = g.table.rows || [];
       let idxKor = -1;
@@ -597,6 +758,7 @@ export async function fetchMasterData(): Promise<{
         if (tAkhir) rit[nk].terminalAkhir = tAkhir;
       }
     }
+    }
   } catch {
     // Tetap menggunakan pre-seed baku jika fetch sheet terhambat
   }
@@ -606,10 +768,11 @@ export async function fetchMasterData(): Promise<{
   for (const sheetName of sheetNamesJadwal) {
     try {
       const urlJadwal = `https://docs.google.com/spreadsheets/d/${MASTER_SHEET_ID}/gviz/tq?tqx=out:json&sheet=${sheetName}&t=${Date.now()}`;
-      const resJ = await fetch(urlJadwal);
+      const resJ = await fetchWithTimeout(urlJadwal, undefined, 12000);
+      if (!resJ.ok) continue;
       const txtJ = await resJ.text();
       const gJ = parseGvizJson(txtJ);
-      if (!gJ?.table?.rows) continue;
+      if (!gJ || gJ.status === 'error' || !gJ.table?.rows) continue;
       const cols = gJ.table.cols || [];
       const rows = gJ.table.rows || [];
       let idxBus = -1;
@@ -618,12 +781,26 @@ export async function fetchMasterData(): Promise<{
       let idxJam = -1;
       const polaColMap: Record<string, number> = {};
 
-      if (rows.length > 0) {
+      for (let c = 0; c < cols.length; c++) {
+        const lbl = String(cols[c]?.label || cols[c]?.id || '').toUpperCase().trim();
+        if (!lbl) continue;
+        if (lbl.includes('BUS') || lbl.includes('ARMADA') || lbl.includes('LAMBUNG') || lbl.includes('LB')) idxBus = c;
+        else if (lbl.includes('RIT') && !lbl.includes('HARIAN')) idxRit = c;
+        else if (lbl.includes('POLA')) idxPola = c;
+        else if (lbl.includes('JAM') || lbl.includes('JADWAL') || lbl.includes('WAKTU') || lbl.includes('BERANGKAT')) idxJam = c;
+        else if (lbl.includes('REGULER') || lbl === 'REG') polaColMap['REGULER'] = c;
+        else if (lbl.includes('WEEKEND') || lbl.includes('MINGGU') || lbl.includes('LIBUR')) polaColMap['WEEKEND'] = c;
+        else if (lbl.includes('LIBUR1') || lbl.includes('LIBUR_1')) polaColMap['LIBUR1'] = c;
+        else if (lbl.includes('LIBUR2') || lbl.includes('LIBUR_2')) polaColMap['LIBUR2'] = c;
+      }
+
+      let startRow = 0;
+      if (idxBus === -1 && idxRit === -1 && rows.length > 0) {
         const fc = rows[0]?.c || [];
         for (let c = 0; c < fc.length; c++) {
           const lbl = getGvizCellText(fc[c]).toUpperCase().trim();
           if (lbl.includes('BUS') || lbl.includes('ARMADA') || lbl.includes('LAMBUNG') || lbl.includes('LB')) idxBus = c;
-          else if (lbl.includes('RIT')) idxRit = c;
+          else if (lbl.includes('RIT') && !lbl.includes('HARIAN')) idxRit = c;
           else if (lbl.includes('POLA')) idxPola = c;
           else if (lbl.includes('JAM') || lbl.includes('JADWAL') || lbl.includes('WAKTU') || lbl.includes('BERANGKAT')) idxJam = c;
           else if (lbl.includes('REGULER') || lbl === 'REG') polaColMap['REGULER'] = c;
@@ -631,9 +808,9 @@ export async function fetchMasterData(): Promise<{
           else if (lbl.includes('LIBUR1') || lbl.includes('LIBUR_1')) polaColMap['LIBUR1'] = c;
           else if (lbl.includes('LIBUR2') || lbl.includes('LIBUR_2')) polaColMap['LIBUR2'] = c;
         }
+        if (idxBus !== -1 || idxRit !== -1) startRow = 1;
       }
 
-      let startRow = 1;
       if (idxBus === -1) idxBus = 2;
       if (idxRit === -1) idxRit = 3;
       if (idxPola === -1) idxPola = 4;
@@ -680,15 +857,13 @@ export async function fetchMasterData(): Promise<{
 
   // 3. Ambil master jadwal dari API_TIMER (Jadwal TimeTable) sebagai pelengkap
   try {
-    const res = await fetch(`${API_TIMER}?action=master&t=${Date.now()}`);
-    const txt = await res.text();
-    const j = JSON.parse(txt) as {
+    const j = await getAppsScriptJson<{
       error?: string;
       jadwal?: Record<string, string | Record<string, string>>;
       polaList?: string[];
       rit?: Record<string, Record<string, string>>;
-    };
-    if (!j.error && j.jadwal && Object.keys(j.jadwal).length > 0) {
+    }>(`${API_TIMER}?action=master&t=${Date.now()}`, 8000);
+    if (j && !j.error && j.jadwal && Object.keys(j.jadwal).length > 0) {
       for (const [k, v] of Object.entries(j.jadwal)) {
         if (v && typeof v === 'object') {
           const pola = String(k).toUpperCase().trim();
@@ -792,10 +967,11 @@ export async function fetchMasterData(): Promise<{
 export async function fetchMasterPramudi(): Promise<MasterPramudiItem[]> {
   try {
     const url = `https://docs.google.com/spreadsheets/d/${MASTER_SHEET_ID}/gviz/tq?tqx=out:json&sheet=MASTER_PRAMUDI&t=${Date.now()}`;
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url, undefined, 12000);
+    if (!res.ok) return [];
     const txt = await res.text();
     const g = parseGvizJson(txt);
-    if (!g?.table?.rows) return [];
+    if (!g || g.status === 'error' || !g.table?.rows) return [];
 
     const cols = g.table.cols || [];
     const rows = g.table.rows || [];
@@ -856,10 +1032,11 @@ export async function fetchMasterPramudi(): Promise<MasterPramudiItem[]> {
 export async function fetchMasterHalte(): Promise<MasterHalteItem[]> {
   try {
     const url = `https://docs.google.com/spreadsheets/d/${MASTER_SHEET_ID}/gviz/tq?tqx=out:json&sheet=MASTER_HALTE&t=${Date.now()}`;
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url, undefined, 12000);
+    if (!res.ok) return [];
     const txt = await res.text();
     const g = parseGvizJson(txt);
-    if (!g?.table?.rows) return [];
+    if (!g || g.status === 'error' || !g.table?.rows) return [];
 
     const cols = g.table.cols || [];
     const rows = g.table.rows || [];
@@ -922,6 +1099,80 @@ export async function fetchMasterHalte(): Promise<MasterHalteItem[]> {
   }
 }
 
+export async function fetchMasterPos(): Promise<MasterPosItem[]> {
+  try {
+    const url = `https://docs.google.com/spreadsheets/d/${MASTER_SHEET_ID}/gviz/tq?tqx=out:json&sheet=MASTER_POS&t=${Date.now()}`;
+    const res = await fetchWithTimeout(url, undefined, 12000);
+    if (!res.ok) return [];
+    const txt = await res.text();
+    const g = parseGvizJson(txt);
+    if (!g || g.status === 'error' || !g.table?.rows) return [];
+
+    const cols = g.table.cols || [];
+    const rows = g.table.rows || [];
+    let idxPos = -1;
+    let idxArah = -1;
+    let idxLokasi = -1;
+    let idxAwal = -1;
+    let idxAkhir = -1;
+
+    for (let c = 0; c < cols.length; c++) {
+      const lbl = String(cols[c]?.label || cols[c]?.id || '').toUpperCase().trim();
+      if (lbl === 'POS') idxPos = c;
+      else if (lbl === 'ARAH') idxArah = c;
+      else if (lbl === 'LOKASI POS PPA' || lbl === 'LOKASI_POS_PPA' || lbl === 'LOKASI_POS') idxLokasi = c;
+      else if (lbl === 'TERMINAL_AWAL') idxAwal = c;
+      else if (lbl === 'TERMINAL_AKHIR') idxAkhir = c;
+    }
+
+    let startRow = 0;
+    if (idxLokasi === -1 && idxPos === -1 && rows.length > 0) {
+      const fc = rows[0]?.c || [];
+      for (let c = 0; c < fc.length; c++) {
+        const lbl = getGvizCellText(fc[c]).toUpperCase().trim();
+        if (lbl === 'POS') idxPos = c;
+        else if (lbl === 'ARAH') idxArah = c;
+        else if (lbl === 'LOKASI POS PPA' || lbl === 'LOKASI_POS_PPA' || lbl === 'LOKASI_POS') idxLokasi = c;
+        else if (lbl === 'TERMINAL_AWAL') idxAwal = c;
+        else if (lbl === 'TERMINAL_AKHIR') idxAkhir = c;
+      }
+      if (idxLokasi !== -1 || idxPos !== -1) startRow = 1;
+    }
+
+    if (idxPos === -1) idxPos = 0;
+    if (idxArah === -1) idxArah = 1;
+    if (idxLokasi === -1) idxLokasi = 2;
+    if (idxAwal === -1) idxAwal = 3;
+    if (idxAkhir === -1) idxAkhir = 4;
+
+    const list: MasterPosItem[] = [];
+    for (let i = startRow; i < rows.length; i++) {
+      const cells = rows[i]?.c || [];
+      const pos = getGvizCellText(cells[idxPos]);
+      const arahRaw = getGvizCellText(cells[idxArah]).toUpperCase().trim();
+      const lokasiPosPpa = getGvizCellText(cells[idxLokasi]);
+      if (
+        !lokasiPosPpa ||
+        lokasiPosPpa.toUpperCase() === 'LOKASI POS PPA' ||
+        lokasiPosPpa.toUpperCase() === 'LOKASI_POS_PPA' ||
+        pos.toUpperCase() === 'POS'
+      ) {
+        continue;
+      }
+      list.push({
+        pos: pos || lokasiPosPpa,
+        arah: arahRaw.replace(/[^A-Z]+/g, '_'),
+        lokasiPosPpa,
+        terminalAwal: getGvizCellText(cells[idxAwal]),
+        terminalAkhir: getGvizCellText(cells[idxAkhir]),
+      });
+    }
+    return list;
+  } catch {
+    return [];
+  }
+}
+
 export function normalizeImgUrl(url: string | undefined | null): string {
   if (!url || url === '-' || url === '[Tersimpan di Sesi]') return '';
   const s = url.trim();
@@ -945,10 +1196,11 @@ export async function fetchLostFoundSheet(): Promise<LostItemDisplay[]> {
   for (const sheetName of sheetNames) {
     try {
       const url = `https://docs.google.com/spreadsheets/d/${MASTER_SHEET_ID}/gviz/tq?tqx=out:json&sheet=${sheetName}&t=${Date.now()}`;
-      const res = await fetch(url);
+      const res = await fetchWithTimeout(url, undefined, 12000);
+      if (!res.ok) continue;
       const txt = await res.text();
       const g = parseGvizJson(txt);
-      if (!g?.table?.rows) continue;
+      if (!g || g.status === 'error' || !g.table?.rows) continue;
       const cols = g.table.cols || [];
       const rows = g.table.rows || [];
       const idxMap: Record<string, number> = {};

@@ -27,11 +27,13 @@ import {
   STORAGE_PRAM_KEY,
   bacaStorage,
   emptyKategoriCounts,
+  getAppsScriptJson,
   hasSavedIdPerjalanan,
   jamSekarangHHMM,
   markSavedIdPerjalanan,
   normalKunciJS,
   normalizePramRecord,
+  postAppsScriptJson,
   timestampSekarang,
   tglHariIni,
   tulisStorage,
@@ -122,8 +124,11 @@ export function PramujasaScreen({
     setOpenJenis((prev) => ({ ...prev, [jenis]: !prev[jenis] }));
 
   const idPerjalanan = useMemo(
-    () => `${koridor}-${lb}${rit}${tanggal.split('-').join('')}`,
-    [koridor, lb, rit, tanggal]
+    () =>
+      isCadangan && idPerjalananAsal.trim()
+        ? `${koridor}-LBC01${rit}${tanggal.split('-').join('')}-GANTI-${idPerjalananAsal.trim()}`
+        : `${koridor}-${lb}${rit}${tanggal.split('-').join('')}`,
+    [koridor, lb, rit, tanggal, isCadangan, idPerjalananAsal]
   );
 
   // Acuan arah dari MASTER_RIT berdasarkan bus + rit
@@ -512,7 +517,7 @@ export function PramujasaScreen({
   const handleValidasiKirim = async () => {
     if (sending) return;
     if (isCadangan && !idPerjalananAsal.trim()) {
-      showToast('Isi dulu Bus yang diganti (ID Perjalanan Asal) untuk LBC01.', 'warn');
+      showToast('Pilih dulu No. Lambung yang diganti untuk LBC01.', 'warn');
       return;
     }
 
@@ -649,16 +654,11 @@ export function PramujasaScreen({
     // Gunakan Pramudi yang dipilih di Box Pramudi; fallback ke lookup Timer jika kosong
     let namaPramudiFinal = selectedPramudi?.nama || '';
     if (!namaPramudiFinal) {
-      try {
-        const tmRes = await fetch(
-          `${API_TIMER}?idPerjalanan=${encodeURIComponent(idPerjalanan)}&t=${Date.now()}`
-        );
-        const tmTxt = await tmRes.text();
-        const tmJson = JSON.parse(tmTxt) as TimerLookupData;
-        if (tmJson?.pramudi) namaPramudiFinal = tmJson.pramudi;
-      } catch {
-        // ignore optional lookup error
-      }
+      const tmJson = await getAppsScriptJson<TimerLookupData>(
+        `${API_TIMER}?idPerjalanan=${encodeURIComponent(idPerjalanan)}&t=${Date.now()}`,
+        4000
+      );
+      if (tmJson?.pramudi) namaPramudiFinal = tmJson.pramudi;
     }
 
     const globalRow = {
@@ -743,12 +743,41 @@ export function PramujasaScreen({
       `Ket : ${ketVal !== '-' ? ketVal : ''}`;
 
     try {
-      await fetch(API_PRAMUJASA, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify(payload),
-      });
+      const res = await postAppsScriptJson(API_PRAMUJASA, payload, 25000);
+
+      if (res.duplicate) {
+        markSavedIdPerjalanan(IDS_PRAM_KEY, idPerjalanan);
+        const latest = bacaStorage<PramujasaRecord>(STORAGE_PRAM_KEY);
+        const unsentIds = new Set(unsentItems.map((u) => u.idDetail));
+        const updated = latest.map((item) =>
+          item.idPerjalanan === idPerjalanan && unsentIds.has(item.idDetail)
+            ? { ...item, status: 'GAGAL_KIRIM' as const }
+            : item
+        );
+        tulisStorage(STORAGE_PRAM_KEY, updated);
+        setRiwayat(updated);
+        showToast(res.error || 'ID_PERJALANAN SUDAH ADA di database Pramujasa.', 'err');
+        return;
+      }
+
+      if (!res.ok) {
+        const latest = bacaStorage<PramujasaRecord>(STORAGE_PRAM_KEY);
+        const unsentIds = new Set(unsentItems.map((u) => u.idDetail));
+        const updated = latest.map((item) =>
+          item.idPerjalanan === idPerjalanan && unsentIds.has(item.idDetail)
+            ? { ...item, status: 'GAGAL_KIRIM' as const }
+            : item
+        );
+        tulisStorage(STORAGE_PRAM_KEY, updated);
+        setRiwayat(updated);
+        showToast(
+          res.networkError
+            ? 'Gagal terhubung ke server. Data tersimpan di transaksi sementara (GAGAL_KIRIM) dan siap dikirim ulang.'
+            : `Gagal simpan ke database Pramujasa: ${res.error || 'Server error'}`,
+          'err'
+        );
+        return;
+      }
 
       const latest = bacaStorage<PramujasaRecord>(STORAGE_PRAM_KEY);
       const sentIds = new Set(unsentItems.map((u) => u.idDetail));
@@ -764,20 +793,6 @@ export function PramujasaScreen({
       showToast(
         `Data 1 rit (${listDetailKirim.length} halte) tervalidasi & dikirim ke database!`,
         'ok'
-      );
-    } catch {
-      const latest = bacaStorage<PramujasaRecord>(STORAGE_PRAM_KEY);
-      const unsentIds = new Set(unsentItems.map((u) => u.idDetail));
-      const updated = latest.map((item) =>
-        item.idPerjalanan === idPerjalanan && unsentIds.has(item.idDetail)
-          ? { ...item, status: 'GAGAL_KIRIM' as const }
-          : item
-      );
-      tulisStorage(STORAGE_PRAM_KEY, updated);
-      setRiwayat(updated);
-      showToast(
-        'Gagal terhubung ke server. Data tersimpan di transaksi sementara (GAGAL_KIRIM) dan siap dikirim ulang.',
-        'err'
       );
     } finally {
       setSending(false);
@@ -946,8 +961,13 @@ export function PramujasaScreen({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1">Menggantikan Bus (ID Perjalanan Asal)</label>
-                <input type="text" placeholder="Contoh: KOR01-LB05R0320261127" value={idPerjalananAsal} onChange={(e) => setIdPerjalananAsal(e.target.value)} className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-white font-mono-num font-bold text-center" />
+                <label className="block text-xs font-extrabold text-slate-700 mb-1">Menggantikan No. Lambung (Bus Reguler)</label>
+                <select value={idPerjalananAsal} onChange={(e) => setIdPerjalananAsal(e.target.value)} className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white">
+                  <option value="">-- Pilih No. Lambung yang Diganti --</option>
+                  {LIST_LB.filter((b) => b !== 'LBC01' && b !== 'LBCO1').map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>

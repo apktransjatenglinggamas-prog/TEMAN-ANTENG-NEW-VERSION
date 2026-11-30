@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unduh &amp; Salin Data Simulasi 3 Hari (28-30 Nov 2026)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 16px;
+    }
+    .wrap {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    .header {
+      background: linear-gradient(135deg, #1e3a8a, #0f172a);
+      color: #fff;
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .header h1 {
+      margin: 0 0 6px;
+      font-size: 20px;
+    }
+    .header p {
+      margin: 0;
+      font-size: 13px;
+      color: #cbd5e1;
+      line-height: 1.5;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn-primary {
+      width: 100%;
+      background: #059669;
+      color: #fff;
+      font-size: 15px;
+      padding: 14px 16px;
+    }
+    .btn-primary:hover { background: #047857; }
+    .btn-blue {
+      background: #1d4ed8;
+      color: #fff;
+      flex: 1;
+    }
+    .btn-blue:hover { background: #1e40af; }
+    .btn-slate {
+      background: #e2e8f0;
+      color: #0f172a;
+    }
+    .btn-slate:hover { background: #cbd5e1; }
+    .row-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .badge {
+      display: inline-block;
+      background: #eff6ff;
+      color: #1e40af;
+      border: 1px solid #bfdbfe;
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .title {
+      font-weight: 800;
+      font-size: 15px;
+      margin: 0 0 4px;
+    }
+    .sub {
+      font-size: 12px;
+      color: #475569;
+      margin: 0;
+    }
+    .status {
+      margin-top: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #047857;
+      min-height: 18px;
+    }
+    .opt {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-top: 10px;
+      color: #334155;
+    }
+    .note {
+      font-size: 12px;
+      color: #475569;
+      margin-top: 8px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <h1>Data Simulasi 3 Hari (28–30 Nov 2026)</h1>
+      <p>14 Armada (LB01–LB14) × 8 Rit/hari = 336 Perjalanan. Jadwal &amp; Aktual disamakan, mencakup semua nama Timer, PPA, Pramujasa, Kasir, Pramudi, Master Pos &amp; Master Halte.</p>
+    </div>
+
+    <div class="card">
+      <button type="button" id="btnDownloadXlsx" class="btn btn-primary" onclick="downloadXlsx()">
+        UNDUH FILE EXCEL (.XLSX) LENGKAP (8 TAB)
+      </button>
+      <p class="note">
+        Jika di HP file Excel tetap sulit dibuka, gunakan tombol <b>Salin Data (Siap Paste Google Sheets)</b> atau <b>Unduh CSV</b> untuk tiap modul di bawah ini.
+      </p>
+      <label class="opt">
+        <input type="checkbox" id="chkHeader" />
+        Ikut sertakan Baris 1 (Header Kolom) saat Salin Data
+      </label>
+      <div id="globalStatus" class="status"></div>
+    </div>
+
+    <div id="list"></div>
+  </div>
+
+  <script>
+    const ITEMS = [
+      {
+        title: "1. TIMER (DATA_TIMER)",
+        target: "Paste ke File DB_TIMER_202611 → Tab DATA_TIMER (336 baris, 15 kolom)",
+        csv: "/simulasi/1_TIMER_DATA_TIMER.csv",
+        filename: "1_TIMER_DATA_TIMER.csv"
+      },
+      {
+        title: "2. PPA (DATA_PPA)",
+        target: "Paste ke File DB_PPA_202611 → Tab DATA_PPA (672 baris, 16 kolom)",
+        csv: "/simulasi/2_PPA_DATA_PPA.csv",
+        filename: "2_PPA_DATA_PPA.csv"
+      },
+      {
+        title: "3. PRAMUJASA (DATA_PRAMUJASA)",
+        target: "Paste ke File DB_PRAMUJASA_202611 → Tab DATA_PRAMUJASA (336 baris, 17 kolom)",
+        csv: "/simulasi/3_PRAM_DATA_PRAMUJASA.csv",
+        filename: "3_PRAM_DATA_PRAMUJASA.csv"
+      },
+      {
+        title: "4. PRAMUJASA DETAIL 28 NOV 2026",
+        target: "Paste ke File DB_PRAMUJASA_202611 → Tab DETAIL_20261128 (560 baris, 36 kolom)",
+        csv: "/simulasi/4_PRAM_DETAIL_20261128.csv",
+        filename: "4_PRAM_DETAIL_20261128.csv"
+      },
+      {
+        title: "5. PRAMUJASA DETAIL 29 NOV 2026",
+        target: "Paste ke File DB_PRAMUJASA_202611 → Tab DETAIL_20261129 (560 baris, 36 kolom)",
+        csv: "/simulasi/5_PRAM_DETAIL_20261129.csv",
+        filename: "5_PRAM_DETAIL_20261129.csv"
+      },
+      {
+        title: "6. PRAMUJASA DETAIL 30 NOV 2026",
+        target: "Paste ke File DB_PRAMUJASA_202611 → Tab DETAIL_20261130 (560 baris, 36 kolom)",
+        csv: "/simulasi/6_PRAM_DETAIL_20261130.csv",
+        filename: "6_PRAM_DETAIL_20261130.csv"
+      },
+      {
+        title: "7. KASIR (DATA_KASIR)",
+        target: "Paste ke File DB_KASIR_202611 → Tab DATA_KASIR (336 baris, 29 kolom)",
+        csv: "/simulasi/7_KASIR_DATA_KASIR.csv",
+        filename: "7_KASIR_DATA_KASIR.csv"
+      }
+    ];
+
+    function setStatus(msg, isErr) {
+      const el = document.getElementById("globalStatus");
+      el.style.color = isErr ? "#b91c1c" : "#047857";
+      el.textContent = msg;
+    }
+
+    async function downloadXlsx() {
+      const btn = document.getElementById("btnDownloadXlsx");
+      btn.disabled = true;
+      setStatus("Menyiapkan unduhan Excel (.xlsx)...", false);
+      try {
+        const res = await fetch("/Simulasi_Teman_Anteng_28_30_Nov_2026.xlsx?t=" + Date.now());
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const buf = await res.arrayBuffer();
+        const blob = new Blob([buf], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "Simulasi_Teman_Anteng_28_30_Nov_2026.xlsx";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        setStatus("File Excel (.xlsx) berhasil diunduh! Cek folder Download Anda.", false);
+      } catch (e) {
+        setStatus("Gagal mengunduh Excel: " + e.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function parseCsv(text) {
+      const clean = text.replace(/^\uFEFF/, "");
+      const rows = [];
+      let row = [];
+      let cur = "";
+      let inQuotes = false;
+      for (let i = 0; i < clean.length; i++) {
+        const ch = clean[i];
+        const next = clean[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            cur += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            cur += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ",") {
+            row.push(cur);
+            cur = "";
+          } else if (ch === "\r" && next === "\n") {
+            row.push(cur);
+            rows.push(row);
+            row = [];
+            cur = "";
+            i++;
+          } else if (ch === "\n") {
+            row.push(cur);
+            rows.push(row);
+            row = [];
+            cur = "";
+          } else {
+            cur += ch;
+          }
+        }
+      }
+      if (cur.length > 0 || row.length > 0) {
+        row.push(cur);
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    async function copyTsv(idx) {
+      const item = ITEMS[idx];
+      const includeHeader = document.getElementById("chkHeader").checked;
+      setStatus("Mengambil data " + item.title + "...", false);
+      try {
+        const res = await fetch(item.csv + "?t=" + Date.now());
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const txt = await res.text();
+        const rows = parseCsv(txt);
+        const slice = includeHeader ? rows : rows.slice(1);
+        const tsv = slice.map((r) => r.join("\t")).join("\n");
+        const escHtml = (s) =>
+          String(s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+        const htmlTable =
+          "<table><tbody>" +
+          slice
+            .map(
+              (r) =>
+                "<tr>" +
+                r.map((cell) => "<td>" + escHtml(cell) + "</td>").join("") +
+                "</tr>"
+            )
+            .join("") +
+          "</tbody></table>";
+
+        if (navigator.clipboard && window.ClipboardItem && navigator.clipboard.write) {
+          try {
+            await navigator.clipboard.write([
+              new ClipboardItem({
+                "text/html": new Blob([htmlTable], { type: "text/html" }),
+                "text/plain": new Blob([tsv], { type: "text/plain" }),
+              }),
+            ]);
+          } catch {
+            await navigator.clipboard.writeText(tsv);
+          }
+        } else if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(tsv);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = tsv;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+        }
+        setStatus(
+          "Berhasil menyalin " + slice.length + " baris (" + item.title + "). Langsung klik sel " +
+          (includeHeader ? "A1" : "A2") + " di Google Sheets lalu Paste!",
+          false
+        );
+      } catch (e) {
+        setStatus("Gagal menyalin data: " + e.message, true);
+      }
+    }
+
+    async function downloadCsv(idx) {
+      const item = ITEMS[idx];
+      setStatus("Mengunduh " + item.filename + "...", false);
+      try {
+        const res = await fetch(item.csv + "?t=" + Date.now());
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const txt = await res.text();
+        const blob = new Blob([txt], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = item.filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        setStatus("Berhasil mengunduh " + item.filename, false);
+      } catch (e) {
+        setStatus("Gagal mengunduh CSV: " + e.message, true);
+      }
+    }
+
+    const listEl = document.getElementById("list");
+    listEl.innerHTML = ITEMS.map((it, idx) => `
+      <div class="card">
+        <p class="title">${it.title}</p>
+        <p class="sub">${it.target}</p>
+        <div class="row-actions">
+          <button type="button" class="btn btn-blue" onclick="copyTsv(${idx})">
+            Salin Data (Siap Paste Google Sheets)
+          </button>
+          <button type="button" class="btn btn-slate" onclick="downloadCsv(${idx})">
+            Unduh CSV
+          </button>
+        </div>
+      </div>
+    `).join("");
+  </script>
+</body>
+</html>
