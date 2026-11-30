@@ -1,15 +1,126 @@
 @import "tailwindcss";
 
+:root,
+html[data-theme="night"] {
+  --anteng-bg-main: #060d18;
+  --anteng-bg-surface: #0c1829;
+  --anteng-bg-elevated: #11223a;
+  --anteng-bg-input: #091322;
+  --anteng-border: #1e3554;
+  --anteng-border-strong: #2b4c78;
+  --anteng-text-main: #f8fafc;
+  --anteng-text-secondary: #cbd5e1;
+  --anteng-text-muted: #94a3b8;
+  --anteng-accent: #0284c7;
+  --anteng-accent-hover: #0ea5e9;
+  --anteng-accent-soft: rgba(2, 132, 199, 0.16);
+}
+
+html[data-theme="light"] {
+  --anteng-bg-main: #f1f5f9;
+  --anteng-bg-surface: #ffffff;
+  --anteng-bg-elevated: #f8fafc;
+  --anteng-bg-input: #ffffff;
+  --anteng-border: #cbd5e1;
+  --anteng-border-strong: #94a3b8;
+  --anteng-text-main: #0f172a;
+  --anteng-text-secondary: #334155;
+  --anteng-text-muted: #64748b;
+  --anteng-accent: #0284c7;
+  --anteng-accent-hover: #0369a1;
+  --anteng-accent-soft: #e0f2fe;
+}
+
 @layer base {
+  html,
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    background-color: transparent;
-    color: #0f172a;
+    background-color: var(--anteng-bg-main);
+    color: var(--anteng-text-main);
     -webkit-font-smoothing: antialiased;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
   .font-mono-num {
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* Penyelarasan otomatis kelas Tailwind di seluruh layar saat Night Mode aktif */
+html[data-theme="night"] .bg-slate-100,
+html[data-theme="night"] .bg-slate-50,
+html[data-theme="night"] .bg-gray-100,
+html[data-theme="night"] .bg-gray-50 {
+  background-color: var(--anteng-bg-main) !important;
+}
+
+html[data-theme="night"] .bg-white {
+  background-color: var(--anteng-bg-surface) !important;
+}
+
+html[data-theme="night"] .bg-slate-200,
+html[data-theme="night"] .bg-rose-50,
+html[data-theme="night"] .bg-red-50,
+html[data-theme="night"] .bg-blue-50,
+html[data-theme="night"] .bg-sky-50 {
+  background-color: var(--anteng-bg-elevated) !important;
+}
+
+html[data-theme="night"] .text-slate-900,
+html[data-theme="night"] .text-slate-800,
+html[data-theme="night"] .text-gray-900,
+html[data-theme="night"] .text-gray-800 {
+  color: var(--anteng-text-main) !important;
+}
+
+html[data-theme="night"] .text-slate-700,
+html[data-theme="night"] .text-slate-600,
+html[data-theme="night"] .text-gray-700,
+html[data-theme="night"] .text-gray-600 {
+  color: var(--anteng-text-secondary) !important;
+}
+
+html[data-theme="night"] .text-slate-500,
+html[data-theme="night"] .text-slate-400,
+html[data-theme="night"] .text-gray-500,
+html[data-theme="night"] .text-gray-400 {
+  color: var(--anteng-text-muted) !important;
+}
+
+html[data-theme="night"] .border-slate-100,
+html[data-theme="night"] .border-slate-200,
+html[data-theme="night"] .border-slate-300,
+html[data-theme="night"] .border-gray-200,
+html[data-theme="night"] .border-gray-300 {
+  border-color: var(--anteng-border) !important;
+}
+
+html[data-theme="night"] .border-slate-800,
+html[data-theme="night"] .border-slate-900 {
+  border-color: var(--anteng-border-strong) !important;
+}
+
+html[data-theme="night"] input,
+html[data-theme="night"] select,
+html[data-theme="night"] textarea {
+  background-color: var(--anteng-bg-input) !important;
+  color: var(--anteng-text-main) !important;
+  border-color: var(--anteng-border-strong) !important;
+}
+
+html[data-theme="night"] input::placeholder,
+html[data-theme="night"] textarea::placeholder {
+  color: var(--anteng-text-muted) !important;
+}
+
+/* Selaraskan aksen merah lama ke biru Dashboard Teman Anteng */
+html[data-theme="night"] .bg-\[\#FF473A\],
+html[data-theme="light"] .bg-\[\#FF473A\] {
+  background-color: var(--anteng-accent) !important;
+}
+
+html[data-theme="night"] .bg-\[\#FF473A\]:hover,
+html[data-theme="light"] .bg-\[\#FF473A\]:hover {
+  background-color: var(--anteng-accent-hover) !important;
 }
