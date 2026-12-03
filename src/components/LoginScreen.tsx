@@ -550,7 +550,7 @@ export function LoginScreen({
           aria-modal="true"
           className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
         >
-          <div className="w-full max-w-[370px] rounded-[22px] border-2 border-red-600 bg-gradient-to-b from-[#fff59d] via-[#ffee58] to-[#9ccc65] px-4 py-5 text-center shadow-2xl text-black max-h-[92vh] overflow-y-auto">
+          <div className="w-full max-w-[370px] rounded-[22px] border-2 border-red-600 bg-gradient-to-b from-[#fff59d] via-[#ffee58] to-[#9ccc65] px-4 py-5 text-center shadow-2xl text-black max-h-[92vh] overflow-y-auto [color-scheme:light] [&_*]:!text-black" style={{ colorScheme: "light", color: "#000000" }}>
             <h3 className="m-0 mb-2.5 text-xl font-extrabold text-black">Selamat Datang,</h3>
 
             {pendingUser.foto && !fotoError && (
