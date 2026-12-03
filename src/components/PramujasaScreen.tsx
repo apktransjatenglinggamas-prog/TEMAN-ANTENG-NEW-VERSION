@@ -11,6 +11,7 @@ import {
   MasterHalteItem,
   MasterPramudiItem,
   MasterRitMap,
+  OperasionalMap,
   PramujasaRecord,
   TimerLookupData,
   ToastType,
@@ -27,6 +28,7 @@ import {
   STORAGE_PRAM_KEY,
   bacaStorage,
   emptyKategoriCounts,
+  findOperasionalRecord,
   getAppsScriptJson,
   hasSavedIdPerjalanan,
   jamSekarangHHMM,
@@ -46,6 +48,7 @@ interface PramujasaScreenProps {
   masterRit: MasterRitMap;
   masterPramudi: MasterPramudiItem[];
   masterHalte: MasterHalteItem[];
+  dataOperasional?: OperasionalMap;
   onBackToLogin: () => void;
   onOpenLostFound: () => void;
   showToast: (msg: string, type?: ToastType) => void;
@@ -57,6 +60,7 @@ export function PramujasaScreen({
   masterRit,
   masterPramudi,
   masterHalte,
+  dataOperasional,
   onBackToLogin,
   onOpenLostFound,
   showToast,
@@ -84,9 +88,6 @@ export function PramujasaScreen({
   }, [rit]);
   const [jamTiba, setJamTiba] = useState(jamSekarangHHMM());
   const [jamManual, setJamManual] = useState(false);
-
-  // Pramudi (dari MASTER_DB sheet MASTER_PRAMUDI)
-  const [selectedPramudiId, setSelectedPramudiId] = useState('');
 
   // Arah manual fallback khusus LBC01 (jika tidak ada di MASTER_RIT)
   const [manualArah, setManualArah] = useState<'BP' | 'BK'>('BP');
@@ -193,17 +194,44 @@ export function PramujasaScreen({
     }
   }, [halteSearah, selectedHalteId]);
 
-  // Auto-select Pramudi pertama jika daftar MASTER_PRAMUDI termuat
-  useEffect(() => {
-    if (masterPramudi.length > 0 && !selectedPramudiId) {
-      setSelectedPramudiId(masterPramudi[0].id);
-    }
-  }, [masterPramudi, selectedPramudiId]);
+  // Pramudi otomatis dari DB_OPERASIONAL (ID_PRAMUDI) -> MASTER_PRAMUDI (NAMA_PRAMUDI), tidak bisa diubah manual
+  const operasionalRecord = useMemo(() => {
+    const fallbackId =
+      isCadangan && idPerjalananAsal.trim()
+        ? `${koridor}-${idPerjalananAsal.trim()}${rit}${tanggal.split('-').join('')}`
+        : undefined;
+    return findOperasionalRecord(dataOperasional, idPerjalanan, fallbackId);
+  }, [dataOperasional, idPerjalanan, isCadangan, idPerjalananAsal, koridor, rit, tanggal]);
 
-  const selectedPramudi = useMemo(
-    () => masterPramudi.find((p) => p.id === selectedPramudiId) || null,
-    [masterPramudi, selectedPramudiId]
-  );
+  const idPramudiOperasional = (operasionalRecord?.idPramudi || '').trim();
+
+  const selectedPramudi = useMemo(() => {
+    if (!idPramudiOperasional) return null;
+    const idUp = idPramudiOperasional.toUpperCase();
+    return (
+      masterPramudi.find((p) => p.id.toUpperCase().trim() === idUp) || {
+        id: idPramudiOperasional,
+        nama: '',
+        status: 'AKTIF',
+      }
+    );
+  }, [masterPramudi, idPramudiOperasional]);
+
+  const pramudiDisplayText = useMemo(() => {
+    if (!dataOperasional || Object.keys(dataOperasional).length === 0) {
+      return 'Memuat dari DB_OPERASIONAL...';
+    }
+    if (!idPramudiOperasional) {
+      return 'Belum ditentukan di DB_OPERASIONAL';
+    }
+    if (selectedPramudi?.nama) {
+      return `${selectedPramudi.id} - ${selectedPramudi.nama}`;
+    }
+    if (masterPramudi.length === 0) {
+      return `${idPramudiOperasional} (Memuat MASTER_PRAMUDI...)`;
+    }
+    return `${idPramudiOperasional} (Nama belum ada di MASTER_PRAMUDI)`;
+  }, [dataOperasional, idPramudiOperasional, selectedPramudi, masterPramudi.length]);
 
   const selectedHalte = useMemo(
     () => halteSearah.find((h) => h.id === selectedHalteId) || halteSearah[0],
@@ -1031,26 +1059,20 @@ export function PramujasaScreen({
             </div>
           </div>
 
-          {/* BOX PRAMUDI (DARI MASTER_PRAMUDI) */}
+          {/* BOX PRAMUDI (OTOMATIS DARI DB_OPERASIONAL -> MASTER_PRAMUDI, READ-ONLY) */}
           <div>
             <label className="block text-xs font-extrabold text-slate-700 mb-1">
-              Pramudi (Dari MASTER_PRAMUDI)
+              Pramudi{' '}
+              <span className="text-[11px] font-semibold text-slate-500">
+                (Otomatis DB_OPERASIONAL → MASTER_PRAMUDI)
+              </span>
             </label>
-            <select
-              value={selectedPramudiId}
-              onChange={(e) => setSelectedPramudiId(e.target.value)}
-              className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white"
-            >
-              {masterPramudi.length === 0 ? (
-                <option value="">Memuat daftar Pramudi...</option>
-              ) : (
-                masterPramudi.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.id} - {p.nama}
-                  </option>
-                ))
-              )}
-            </select>
+            <input
+              type="text"
+              value={pramudiDisplayText}
+              readOnly
+              className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-slate-100 font-bold text-center text-slate-900 cursor-not-allowed"
+            />
           </div>
 
           {/* DROPDOWN NAMA HALTE SEARAH (MASTER_HALTE + ACUAN ARAH MASTER_RIT) */}
@@ -1116,7 +1138,7 @@ export function PramujasaScreen({
             </div>
 
             {renderBlokJenis('tunai', 'PNP TUNAI', tunaiInputs, 'text-emerald-800', 'border-emerald-300 bg-emerald-50', subtotalHalte.subTunai, openJenis.tunai, () => toggleJenis('tunai'))}
-            {renderBlokJenis('nonTunai', 'PNP NON-TUNAI', nonTunaiInputs, 'text-violet-800', 'border-violet-300 bg-violet-50', subtotalHalte.subNonTunai, openJenis.nonTunai, () => toggleJenis('nonTunai'))}
+            {renderBlokJenis('nonTunai', 'PNP NON-TUNAI', nonTunaiInputs, 'text-emerald-800', 'border-emerald-300 bg-emerald-50', subtotalHalte.subNonTunai, openJenis.nonTunai, () => toggleJenis('nonTunai'))}
             {renderBlokJenis('manual', 'PNP MANUAL', manualInputs, 'text-amber-800', 'border-amber-300 bg-amber-50', subtotalHalte.subManual, openJenis.manual, () => toggleJenis('manual'))}
             {renderBlokJenis('ppt', 'PNP PPT', pptInputs, 'text-sky-800', 'border-sky-300 bg-sky-50', subtotalHalte.subPPT, openJenis.ppt, () => toggleJenis('ppt'))}
 

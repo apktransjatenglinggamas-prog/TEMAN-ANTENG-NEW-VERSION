@@ -12,17 +12,21 @@ import {
   MasterJadwalMap,
   MasterPosItem,
   MasterPramudiItem,
+  MasterPramujasaItem,
   MasterRitMap,
+  OperasionalMap,
   RoleType,
   ScreenId,
   ToastType,
   UserLoginRecord,
 } from './types/anteng';
 import {
+  fetchDataOperasional,
   fetchMasterData,
   fetchMasterHalte,
   fetchMasterPos,
   fetchMasterPramudi,
+  fetchMasterPramujasa,
   fetchUserLoginSheet,
   normalRoleLogin,
   readCachedUserLogin,
@@ -106,8 +110,10 @@ export default function App() {
   const [masterJadwal, setMasterJadwal] = useState<MasterJadwalMap>({});
   const [masterRit, setMasterRit] = useState<MasterRitMap>({});
   const [masterPramudi, setMasterPramudi] = useState<MasterPramudiItem[]>([]);
+  const [masterPramujasa, setMasterPramujasa] = useState<MasterPramujasaItem[]>([]);
   const [masterHalte, setMasterHalte] = useState<MasterHalteItem[]>([]);
   const [masterPos, setMasterPos] = useState<MasterPosItem[]>([]);
+  const [dataOperasional, setDataOperasional] = useState<OperasionalMap>({});
 
   const [globalLoading, setGlobalLoading] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: ToastType } | null>(null);
@@ -162,12 +168,15 @@ export default function App() {
   }, []);
 
   const loadMaster = useCallback(async () => {
-    const [{ jadwal, rit }, pramudiList, halteList, posList] = await Promise.all([
-      fetchMasterData(),
-      fetchMasterPramudi(),
-      fetchMasterHalte(),
-      fetchMasterPos(),
-    ]);
+    const [{ jadwal, rit }, pramudiList, pramujasaList, halteList, posList, operasionalMap] =
+      await Promise.all([
+        fetchMasterData(),
+        fetchMasterPramudi(),
+        fetchMasterPramujasa(),
+        fetchMasterHalte(),
+        fetchMasterPos(),
+        fetchDataOperasional(),
+      ]);
     if (Object.keys(jadwal).length > 0) {
       setMasterJadwal(jadwal);
     }
@@ -177,11 +186,17 @@ export default function App() {
     if (pramudiList.length > 0) {
       setMasterPramudi(pramudiList);
     }
+    if (pramujasaList.length > 0) {
+      setMasterPramujasa(pramujasaList);
+    }
     if (halteList.length > 0) {
       setMasterHalte(halteList);
     }
     if (posList.length > 0) {
       setMasterPos(posList);
+    }
+    if (Object.keys(operasionalMap).length > 0) {
+      setDataOperasional(operasionalMap);
     }
   }, []);
 
@@ -277,6 +292,9 @@ export default function App() {
           showToast={showToast}
           theme={theme}
           onToggleTheme={toggleTheme}
+          dataOperasional={dataOperasional}
+          masterPramudi={masterPramudi}
+          masterPramujasa={masterPramujasa}
         />
       )}
 
@@ -285,6 +303,7 @@ export default function App() {
           petugasNama={petugasNama}
           masterJadwal={masterJadwal}
           masterRit={masterRit}
+          dataOperasional={dataOperasional}
           onReloadMaster={loadMaster}
           onBackToLogin={backToLogin}
           onOpenLostFound={() => openLostFound('s2')}
@@ -320,6 +339,7 @@ export default function App() {
           masterRit={masterRit}
           masterPramudi={masterPramudi}
           masterHalte={masterHalte}
+          dataOperasional={dataOperasional}
           onBackToLogin={backToLogin}
           onOpenLostFound={() => openLostFound('s5')}
           showToast={showToast}
@@ -330,6 +350,8 @@ export default function App() {
       {screen === 's6' && (
         <KasirScreen
           petugasNama={petugasNama}
+          dataOperasional={dataOperasional}
+          masterPramujasa={masterPramujasa}
           onBackToLogin={backToLogin}
           onOpenLostFound={() => openLostFound('s6')}
           showToast={showToast}

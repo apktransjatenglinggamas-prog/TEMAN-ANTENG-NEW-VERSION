@@ -1,8 +1,16 @@
 import { FormEvent, useState } from 'react';
 import { Eye, EyeOff, Moon, RefreshCw, Sun } from 'lucide-react';
 import { ThemeMode } from '../App';
-import { RoleType, ToastType, UserLoginRecord } from '../types/anteng';
-import { normalRoleLogin } from '../utils/anteng';
+import {
+  MasterPramudiItem,
+  MasterPramujasaItem,
+  OperasionalMap,
+  OperasionalRecord,
+  RoleType,
+  ToastType,
+  UserLoginRecord,
+} from '../types/anteng';
+import { jamSekarangHHMM, normalRoleLogin, tglHariIni } from '../utils/anteng';
 import { BrandLogo } from './BrandLogo';
 
 interface LoginScreenProps {
@@ -14,6 +22,164 @@ interface LoginScreenProps {
   showToast: (msg: string, type?: ToastType) => void;
   theme?: ThemeMode;
   onToggleTheme?: () => void;
+  dataOperasional?: OperasionalMap;
+  masterPramudi?: MasterPramudiItem[];
+  masterPramujasa?: MasterPramujasaItem[];
+}
+
+const ALLOWED_ROLE_CHANGE = ['PRAMUJASA', 'TIMER', 'PPA'] as const;
+const LOGIN_INFO_STORAGE_KEY = 'anteng_login_info';
+
+function normText(v: string | undefined | null): string {
+  return String(v || '')
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function toRoleType(roleNorm: string): RoleType {
+  if (roleNorm === 'TIMER') return 'Timer';
+  if (roleNorm === 'PPA') return 'PPA';
+  if (roleNorm === 'PRAMUJASA') return 'Pramujasa';
+  return 'Kasir';
+}
+
+function inferShiftFromRit(ritList: string[]): string {
+  const nums = ritList
+    .map((r) => parseInt(String(r || '').replace(/\D/g, ''), 10))
+    .filter((n) => !isNaN(n));
+  if (nums.length === 0) return '-';
+  const hasPagi = nums.some((n) => n >= 1 && n <= 4);
+  const hasSore = nums.some((n) => n >= 5);
+  if (hasPagi && !hasSore) return 'SHIFT 1';
+  if (hasSore && !hasPagi) return 'SHIFT 2';
+  return 'SHIFT 1 & 2';
+}
+
+interface PenugasanInfo {
+  tanggal: string;
+  roleAwal: string;
+  ringkasanLabel: string;
+  noLambung: string;
+  shift: string;
+  namaPramudi: string;
+  polaOperasional: string;
+  posLokasi: string;
+  jumlahRitKasir: number;
+}
+
+function buildPenugasanInfo(
+  user: UserLoginRecord,
+  dataOperasional: OperasionalMap,
+  masterPramudi: MasterPramudiItem[],
+  masterPramujasa: MasterPramujasaItem[]
+): PenugasanInfo {
+  const today = tglHariIni();
+  const todayCompact = today.replace(/-/g, '');
+  const roleAwal = normalRoleLogin(user.role);
+  const allRows = Object.values(dataOperasional || {});
+  const todayRows = allRows.filter((r) =>
+    String(r.idPerjalanan || '').toUpperCase().endsWith(todayCompact)
+  );
+  const refRows = todayRows.length > 0 ? todayRows : allRows;
+
+  const defaultPola =
+    refRows.find((r) => r.polaOperasional)?.polaOperasional || 'REGULER';
+
+  const namaNorm = normText(user.nama || user.username);
+  const firstWord = namaNorm.split(' ')[0] || '';
+
+  if (roleAwal === 'PRAMUJASA') {
+    const matchedPj =
+      masterPramujasa.find((p) => normText(p.nama) === namaNorm) ||
+      masterPramujasa.find(
+        (p) =>
+          firstWord.length >= 3 &&
+          (normText(p.nama).startsWith(firstWord) || namaNorm.startsWith(normText(p.nama)))
+      );
+
+    const pjRows: OperasionalRecord[] = matchedPj
+      ? refRows.filter(
+          (r) => normText(r.idPramujasa) === normText(matchedPj.id)
+        )
+      : [];
+
+    const firstRow = pjRows[0];
+    const noLambung = firstRow?.idArmada || '-';
+    const shift = pjRows.length > 0 ? inferShiftFromRit(pjRows.map((r) => r.rit || '')) : '-';
+    const polaOperasional = firstRow?.polaOperasional || defaultPola;
+    const pramudiId = firstRow?.idPramudi || '';
+    const matchedPr = masterPramudi.find(
+      (p) => normText(p.id) === normText(pramudiId)
+    );
+    const namaPramudi = matchedPr?.nama || pramudiId || '-';
+
+    return {
+      tanggal: today,
+      roleAwal,
+      ringkasanLabel: noLambung !== '-' ? `PRAMUJASA ${noLambung}` : 'PRAMUJASA',
+      noLambung,
+      shift,
+      namaPramudi,
+      polaOperasional,
+      posLokasi: '-',
+      jumlahRitKasir: 0,
+    };
+  }
+
+  if (roleAwal === 'TIMER') {
+    return {
+      tanggal: today,
+      roleAwal,
+      ringkasanLabel: `TIMER - ${defaultPola}`,
+      noLambung: '',
+      shift: '-',
+      namaPramudi: '',
+      polaOperasional: defaultPola,
+      posLokasi: 'TERMINAL (BP / BK)',
+      jumlahRitKasir: 0,
+    };
+  }
+
+  if (roleAwal === 'PPA') {
+    return {
+      tanggal: today,
+      roleAwal,
+      ringkasanLabel: 'PPA',
+      noLambung: '',
+      shift: '-',
+      namaPramudi: '',
+      polaOperasional: defaultPola,
+      posLokasi: 'POS JOMPO / PURBALINGGA',
+      jumlahRitKasir: 0,
+    };
+  }
+
+  if (roleAwal === 'KASIR') {
+    return {
+      tanggal: today,
+      roleAwal,
+      ringkasanLabel: 'ADMIN KASIR',
+      noLambung: '',
+      shift: '-',
+      namaPramudi: '',
+      polaOperasional: defaultPola,
+      posLokasi: 'KASIR',
+      jumlahRitKasir: refRows.length,
+    };
+  }
+
+  return {
+    tanggal: today,
+    roleAwal,
+    ringkasanLabel: roleAwal || '-',
+    noLambung: '',
+    shift: '-',
+    namaPramudi: '',
+    polaOperasional: defaultPola,
+    posLokasi: '-',
+    jumlahRitKasir: 0,
+  };
 }
 
 export function LoginScreen({
@@ -25,65 +191,74 @@ export function LoginScreen({
   showToast,
   theme = 'night',
   onToggleTheme,
+  dataOperasional = {},
+  masterPramudi = [],
+  masterPramujasa = [],
 }: LoginScreenProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<RoleType>('Timer');
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ text: string; tone: 'info' | 'ok' | 'err' } | null>(
     null
   );
 
+  // State Box Informasi Konfirmasi Penugasan
+  const [pendingUser, setPendingUser] = useState<UserLoginRecord | null>(null);
+  const [penugasanInfo, setPenugasanInfo] = useState<PenugasanInfo | null>(null);
+  const [jamMasuk, setJamMasuk] = useState('');
+  const [fotoError, setFotoError] = useState(false);
+  const [overrideOpen, setOverrideOpen] = useState(false);
+  const [roleBaru, setRoleBaru] = useState<string>('PRAMUJASA');
+  const [shiftBaru, setShiftBaru] = useState<string>('');
+  const [alasanPergantianRole, setAlasanPergantianRole] = useState<string>('Tukar Shift');
+  const [alasanPerubahan, setAlasanPerubahan] = useState<string>('');
+
   const isNight = theme === 'night';
 
   const checkCredentials = (
     daftar: UserLoginRecord[],
-    u: string,
-    p: string,
-    rNorm: string
+    inputNamaOrUser: string,
+    passInput: string
   ): { user?: UserLoginRecord; error?: string } => {
-    const uLower = u.toLowerCase();
-    let ketemuUserPass: UserLoginRecord | null = null;
+    const queryLower = inputNamaOrUser.toLowerCase();
     for (const row of daftar) {
-      if (!row?.username) continue;
-      const rowUserLower = String(row.username).trim().toLowerCase();
+      if (!row?.username && !row?.nama) continue;
+      const rowUserLower = String(row.username || '').trim().toLowerCase();
+      const rowNamaLower = String(row.nama || '').trim().toLowerCase();
       const rowPass = String(row.password || '').trim();
-      if (rowUserLower === uLower && rowPass === p) {
+      const matchIdentity = rowUserLower === queryLower || (rowNamaLower && rowNamaLower === queryLower);
+      if (matchIdentity && rowPass === passInput) {
         const statusStr = String(row.status || 'AKTIF').toUpperCase().trim();
         if (statusStr && statusStr !== 'AKTIF' && statusStr !== 'ACTIVE') {
-          return { error: `Akun ${row.username} berstatus ${statusStr} (tidak aktif).` };
+          return { error: `Akun ${row.nama || row.username} berstatus ${statusStr} (tidak aktif).` };
         }
-        if (normalRoleLogin(row.role) === rNorm) {
-          return { user: row };
+        const roleNorm = normalRoleLogin(row.role);
+        if (!['TIMER', 'PPA', 'PRAMUJASA', 'KASIR'].includes(roleNorm)) {
+          return {
+            error: row.role
+              ? `Role "${row.role}" pada akun ${row.nama || row.username} belum tersedia di aplikasi.`
+              : `Akun ${row.nama || row.username} belum memiliki Role di master login.`,
+          };
         }
-        ketemuUserPass = row;
+        return { user: row };
       }
     }
-    if (ketemuUserPass) {
-      const regRole = String(ketemuUserPass.role || '').trim();
-      return {
-        error: regRole
-          ? `Role tidak sesuai. Akun ${ketemuUserPass.username} terdaftar sebagai role ${regRole}.`
-          : `Akun ${ketemuUserPass.username} belum memiliki Role di sheet USER_LOGIN.`,
-      };
-    }
-    return { error: 'Username atau Password salah.' };
+    return { error: 'Nama / Username atau Password salah.' };
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const u = username.trim();
     const p = password.trim();
-    const rNorm = normalRoleLogin(role);
 
     if (!u || !p) {
-      showToast('Isi username dan password terlebih dahulu.', 'warn');
+      showToast('Isi Nama/Username dan Password terlebih dahulu.', 'warn');
       return;
     }
 
     setSubmitting(true);
-    setStatusMsg({ text: 'Memverifikasi akun ke sheet USER_LOGIN...', tone: 'info' });
+    setStatusMsg({ text: 'Memverifikasi akun ke Master Login (USER_LOGIN)...', tone: 'info' });
     const freshList = await onReloadUsers();
     setSubmitting(false);
 
@@ -96,14 +271,27 @@ export function LoginScreen({
       return;
     }
 
-    const hasil = checkCredentials(daftar, u, p, rNorm);
+    const hasil = checkCredentials(daftar, u, p);
     if (hasil.user) {
-      const displayNama = hasil.user.nama || hasil.user.username;
+      const info = buildPenugasanInfo(
+        hasil.user,
+        dataOperasional,
+        masterPramudi,
+        masterPramujasa
+      );
+      setPendingUser(hasil.user);
+      setPenugasanInfo(info);
+      setJamMasuk(jamSekarangHHMM());
+      setFotoError(false);
+      setOverrideOpen(false);
+      setRoleBaru(info.roleAwal);
+      setShiftBaru('');
+      setAlasanPergantianRole('Tukar Shift');
+      setAlasanPerubahan('');
       setStatusMsg({
-        text: `Login berhasil: ${displayNama} (${hasil.user.role})`,
+        text: 'Kredensial valid. Silakan konfirmasi penugasan.',
         tone: 'ok',
       });
-      onLoginSuccess(hasil.user, role);
     } else {
       const errText = hasil.error || 'Login gagal.';
       setStatusMsg({ text: errText, tone: 'err' });
@@ -111,13 +299,84 @@ export function LoginScreen({
     }
   };
 
+  const handleTogglePerubahanRole = () => {
+    if (!penugasanInfo) return;
+    const isAllowed = (ALLOWED_ROLE_CHANGE as readonly string[]).includes(penugasanInfo.roleAwal);
+    if (!isAllowed) {
+      showToast('Perubahan role hanya berlaku untuk Pramujasa, Timer, dan PPA.', 'warn');
+      return;
+    }
+    setOverrideOpen((prev) => !prev);
+  };
+
+  const handleLanjutkan = () => {
+    if (!pendingUser || !penugasanInfo) return;
+    if (!jamMasuk) {
+      showToast('Jangan lupa isi Jam Masuk terlebih dahulu.', 'warn');
+      return;
+    }
+
+    let roleAktif = penugasanInfo.roleAwal;
+    let formTukar: Record<string, string> | null = null;
+
+    if (overrideOpen) {
+      if (!(ALLOWED_ROLE_CHANGE as readonly string[]).includes(penugasanInfo.roleAwal)) {
+        showToast('Perubahan role hanya berlaku untuk Pramujasa, Timer, dan PPA.', 'warn');
+        return;
+      }
+      const alasanText = alasanPerubahan.trim();
+      if (!alasanText) {
+        showToast('Silakan isi Alasan Perubahan terlebih dahulu.', 'warn');
+        return;
+      }
+      roleAktif = roleBaru;
+      formTukar = {
+        nama: pendingUser.nama || pendingUser.username,
+        tanggal: penugasanInfo.tanggal,
+        roleAwal: penugasanInfo.roleAwal,
+        roleBaru,
+        shiftAwal: penugasanInfo.shift,
+        shiftBaru: shiftBaru || penugasanInfo.shift,
+        lambung: penugasanInfo.noLambung || '',
+        alasanPergantianRole,
+        alasanPerubahan: alasanText,
+      };
+    }
+
+    try {
+      localStorage.setItem(
+        LOGIN_INFO_STORAGE_KEY,
+        JSON.stringify({
+          username: pendingUser.username,
+          nama: pendingUser.nama || pendingUser.username,
+          roleAwal: penugasanInfo.roleAwal,
+          roleAktif,
+          jamMasuk,
+          tanggal: penugasanInfo.tanggal,
+          formTukar,
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
+
+    const chosenRole = toRoleType(roleAktif);
+    setPendingUser(null);
+    setPenugasanInfo(null);
+    onLoginSuccess(pendingUser, chosenRole);
+  };
+
   const displayBanner = statusMsg
     ? statusMsg
     : usersError
     ? { text: usersError, tone: 'err' as const }
     : usersLoaded
-    ? { text: 'Siap. Silakan masukkan Username, Password & Role.', tone: 'ok' as const }
+    ? { text: 'Siap. Silakan masukkan Nama / Username & Password.', tone: 'ok' as const }
     : { text: 'Memuat data USER_LOGIN dari database...', tone: 'info' as const };
+
+  const canChangeRole = penugasanInfo
+    ? (ALLOWED_ROLE_CHANGE as readonly string[]).includes(penugasanInfo.roleAwal)
+    : false;
 
   return (
     <div
@@ -192,13 +451,13 @@ export function LoginScreen({
               }`}
               htmlFor="login-user"
             >
-              User Name
+              Nama / User Name
             </label>
             <input
               id="login-user"
               type="text"
               autoComplete="username"
-              placeholder="Masukkan Username"
+              placeholder="Masukkan Nama atau Username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               className={`w-full px-4 py-3.5 border-2 rounded-xl text-lg font-bold text-center focus:outline-none focus:ring-2 focus:ring-sky-500 ${
@@ -247,32 +506,6 @@ export function LoginScreen({
             </div>
           </div>
 
-          <div>
-            <label
-              className={`block text-sm font-bold mb-1.5 ${
-                isNight ? 'text-slate-200' : 'text-slate-800'
-              }`}
-              htmlFor="login-role"
-            >
-              Role
-            </label>
-            <select
-              id="login-role"
-              value={role}
-              onChange={(e) => setRole(e.target.value as RoleType)}
-              className={`w-full px-4 py-3.5 border-2 rounded-xl text-lg font-bold text-center focus:outline-none focus:ring-2 focus:ring-sky-500 ${
-                isNight
-                  ? 'border-[#2b4c78] bg-[#091322] text-white'
-                  : 'border-slate-300 bg-white text-slate-900'
-              }`}
-            >
-              <option value="Timer">Timer</option>
-              <option value="PPA">PPA</option>
-              <option value="Pramujasa">Pramujasa</option>
-              <option value="Kasir">Kasir</option>
-            </select>
-          </div>
-
           <button
             type="submit"
             disabled={submitting}
@@ -309,6 +542,224 @@ export function LoginScreen({
           )}
         </div>
       </div>
+
+      {/* Box Informasi Konfirmasi Penugasan & Perubahan Role */}
+      {pendingUser && penugasanInfo && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+        >
+          <div className="w-full max-w-[370px] rounded-[22px] border-2 border-red-600 bg-gradient-to-b from-[#fff59d] via-[#ffee58] to-[#9ccc65] px-4 py-5 text-center shadow-2xl text-slate-900 max-h-[92vh] overflow-y-auto">
+            <h3 className="m-0 mb-2.5 text-xl font-extrabold">Selamat Datang,</h3>
+
+            {pendingUser.foto && !fotoError && (
+              <img
+                src={pendingUser.foto}
+                alt="Foto Petugas"
+                referrerPolicy="no-referrer"
+                onError={() => setFotoError(true)}
+                className="w-[92px] h-[112px] mx-auto object-cover rounded-lg border-2 border-white bg-orange-600 shadow-md"
+              />
+            )}
+
+            <div className="mt-2 mb-1.5 text-base font-extrabold uppercase">
+              {pendingUser.nama || pendingUser.username},
+            </div>
+
+            <div className="text-[13.5px] leading-snug mb-2">
+              Role anda hari ini
+              <strong className="block text-[16px] font-black mt-0.5">
+                {penugasanInfo.ringkasanLabel}
+              </strong>
+            </div>
+
+            <div className="bg-white/75 rounded-xl px-3 py-2 text-xs leading-relaxed mb-2.5 text-left">
+              {penugasanInfo.roleAwal === 'PRAMUJASA' && (
+                <>
+                  <div>
+                    • <b>No. Lambung:</b> {penugasanInfo.noLambung} ({penugasanInfo.shift})
+                  </div>
+                  <div>
+                    • <b>Pramudi Bertugas:</b> {penugasanInfo.namaPramudi}
+                  </div>
+                  <div>
+                    • <b>Pola Operasional:</b> {penugasanInfo.polaOperasional}
+                  </div>
+                </>
+              )}
+              {penugasanInfo.roleAwal === 'TIMER' && (
+                <>
+                  <div>
+                    • <b>Pola Operasional:</b> {penugasanInfo.polaOperasional}
+                  </div>
+                  <div>
+                    • <b>Lokasi / Tanggal:</b> {penugasanInfo.posLokasi} · {penugasanInfo.tanggal}
+                  </div>
+                </>
+              )}
+              {penugasanInfo.roleAwal === 'PPA' && (
+                <>
+                  <div>
+                    • <b>Pos Pantau:</b> {penugasanInfo.posLokasi}
+                  </div>
+                  <div>
+                    • <b>Pola Operasional:</b> {penugasanInfo.polaOperasional}
+                  </div>
+                </>
+              )}
+              {penugasanInfo.roleAwal === 'KASIR' && (
+                <>
+                  <div>
+                    • <b>Auto-fill Pramujasa:</b> Aktif via ID_PERJALANAN (
+                    {penugasanInfo.jumlahRitKasir} rit termuat)
+                  </div>
+                  <div>
+                    • <b>Pola Operasional:</b> {penugasanInfo.polaOperasional}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <p className="text-[11.8px] leading-snug mb-3">
+              Apabila sudah sesuai <b>Lanjutkan</b> dan apabila tidak sesuai, pilih{' '}
+              <b>Perubahan Role</b>.
+              <br />
+              Jangan lupa isi <b>Jam Masuk</b> terlebih dahulu.
+            </p>
+
+            {overrideOpen && (
+              <div className="bg-white/90 border border-slate-400 rounded-xl p-2.5 mb-3 text-left space-y-2">
+                <div className="text-[11.5px] font-extrabold text-slate-900">
+                  Role Awal: {penugasanInfo.roleAwal} → Role Baru:
+                </div>
+
+                <div>
+                  <select
+                    value={roleBaru}
+                    onChange={(e) => setRoleBaru(e.target.value)}
+                    className="w-full px-2 py-1.5 rounded-lg border border-slate-500 text-xs font-bold bg-white text-slate-900"
+                  >
+                    {ALLOWED_ROLE_CHANGE.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-bold mb-0.5 text-slate-800">
+                      Shift Awal
+                    </label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={penugasanInfo.shift}
+                      className="w-full px-2 py-1.5 rounded-lg border border-slate-400 text-xs font-semibold bg-slate-100 text-slate-700"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold mb-0.5 text-slate-800">
+                      Shift Baru (jika beda)
+                    </label>
+                    <select
+                      value={shiftBaru}
+                      onChange={(e) => setShiftBaru(e.target.value)}
+                      className="w-full px-2 py-1.5 rounded-lg border border-slate-500 text-xs font-semibold bg-white text-slate-900"
+                    >
+                      <option value="">Sama (Tidak Berubah)</option>
+                      <option value="SHIFT 1">SHIFT 1</option>
+                      <option value="SHIFT 2">SHIFT 2</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold mb-0.5 text-slate-800">
+                    Alasan Pergantian Role
+                  </label>
+                  <select
+                    value={alasanPergantianRole}
+                    onChange={(e) => setAlasanPergantianRole(e.target.value)}
+                    className="w-full px-2 py-1.5 rounded-lg border border-slate-500 text-xs font-semibold bg-white text-slate-900"
+                  >
+                    <option value="Tukar Shift">Tukar Shift</option>
+                    <option value="Tukar Lambung">Tukar Lambung</option>
+                    <option value="Tukar Off">Tukar Off</option>
+                    <option value="Penyesuaian Operasional">Penyesuaian Operasional</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold mb-0.5 text-slate-800">
+                    Alasan Perubahan
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Tuliskan alasan perubahan..."
+                    value={alasanPerubahan}
+                    onChange={(e) => setAlasanPerubahan(e.target.value)}
+                    className="w-full px-2 py-1.5 rounded-lg border border-slate-500 text-xs font-semibold bg-white text-slate-900"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-[1.05fr_0.95fr_1fr] gap-1.5 items-stretch">
+              <div className="bg-white border-[1.5px] border-slate-700 rounded-[9px] px-1.5 py-1 text-left">
+                <label
+                  htmlFor="cf-jam-masuk"
+                  className="block text-[10px] font-bold text-slate-600"
+                >
+                  Jam Masuk
+                </label>
+                <input
+                  id="cf-jam-masuk"
+                  type="time"
+                  value={jamMasuk}
+                  onChange={(e) => setJamMasuk(e.target.value)}
+                  className="w-full border-0 p-0 text-[13px] font-extrabold text-slate-900 bg-transparent focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleLanjutkan}
+                className="bg-white hover:bg-slate-100 border-[1.5px] border-slate-700 rounded-[9px] px-1.5 py-1.5 text-[11.5px] font-extrabold text-slate-900 cursor-pointer leading-tight"
+              >
+                Lanjutkan
+              </button>
+
+              <button
+                type="button"
+                onClick={handleTogglePerubahanRole}
+                disabled={!canChangeRole}
+                title={
+                  canChangeRole
+                    ? 'Ubah Role / Shift dan isi Form Tukar'
+                    : 'Perubahan role hanya untuk Pramujasa, Timer, dan PPA'
+                }
+                className="bg-white hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed border-[1.5px] border-slate-700 rounded-[9px] px-1.5 py-1.5 text-[11.5px] font-extrabold text-slate-900 cursor-pointer leading-tight"
+              >
+                Perubahan Role
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPendingUser(null);
+                setPenugasanInfo(null);
+              }}
+              className="mt-3 text-[11px] font-bold text-slate-800 underline hover:text-red-700 cursor-pointer"
+            >
+              Ganti Akun / Batal
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -114,6 +114,48 @@ html[data-theme="night"] textarea::placeholder {
   color: var(--anteng-text-muted) !important;
 }
 
+/* Memastikan label dan teks kategori/subtotal selalu terang dan terbaca di Night Mode */
+html[data-theme="night"] label,
+html[data-theme="night"] span,
+html[data-theme="night"] p,
+html[data-theme="night"] h3,
+html[data-theme="night"] h4,
+html[data-theme="night"] div {
+  color: inherit;
+}
+
+html[data-theme="night"] .text-slate-700,
+html[data-theme="night"] .text-slate-800,
+html[data-theme="night"] .text-slate-900,
+html[data-theme="night"] .text-gray-700,
+html[data-theme="night"] .text-gray-800,
+html[data-theme="night"] .text-gray-900 {
+  color: var(--anteng-text-secondary) !important;
+}
+
+/* Memperbaiki teks pada kotak rangkuman/rekap hijau/kuning muda agar kontras di Night Mode */
+html[data-theme="night"] .bg-emerald-50,
+html[data-theme="night"] .bg-emerald-100,
+html[data-theme="night"] .bg-amber-50,
+html[data-theme="night"] .bg-amber-100,
+html[data-theme="night"] .bg-blue-50,
+html[data-theme="night"] .bg-sky-50 {
+  background-color: var(--anteng-bg-surface) !important;
+  border-color: var(--anteng-border-strong) !important;
+}
+
+html[data-theme="night"] .bg-emerald-50 *,
+html[data-theme="night"] .bg-emerald-100 *,
+html[data-theme="night"] .bg-amber-50 *,
+html[data-theme="night"] .bg-amber-100 *,
+html[data-theme="night"] .text-emerald-800,
+html[data-theme="night"] .text-emerald-900,
+html[data-theme="night"] .text-amber-800,
+html[data-theme="night"] .text-amber-900,
+html[data-theme="night"] .text-blue-900 {
+  color: var(--anteng-text-main) !important;
+}
+
 /* Selaraskan aksen merah lama ke biru Dashboard Teman Anteng */
 html[data-theme="night"] .bg-\[\#FF473A\],
 html[data-theme="light"] .bg-\[\#FF473A\] {

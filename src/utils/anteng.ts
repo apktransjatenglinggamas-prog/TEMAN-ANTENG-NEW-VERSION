@@ -6,21 +6,25 @@ import {
   MasterJadwalMap,
   MasterPosItem,
   MasterPramudiItem,
+  MasterPramujasaItem,
   MasterRitMap,
+  OperasionalMap,
+  OperasionalRecord,
   PramujasaRecord,
   UserLoginRecord,
 } from '../types/anteng';
 
 export const API_TIMER =
-  'https://script.google.com/macros/s/AKfycbysmJSUHk8BVGWcUx4G-dGqQxti6h1OFl_FNiXLmjgNjXUY--IeglUrN0dfjjGbFATV/exec';
+  'https://script.google.com/macros/s/AKfycbzfadbpi4g7UG7vvAE88KEcLqKY5jYs0wegfzEOf6XY88ygsEl_6TEIQZu-U_uSeFqKkg/exec';
 export const API_PPA =
-  'https://script.google.com/macros/s/AKfycbzw5uzwemAKd7VeJudTWqmxKU2fJ7PPtIvr-foo40TOsEf4OtEX6pJhb75keZOuDN_q/exec';
+  'https://script.google.com/macros/s/AKfycbzTTc-3AyrZqp6wlEeZ03P61po1oVP8l0eC8fEWw-O9V_oOrP1bRVK7pxwZqLwySlX0/exec';
 export const API_PRAMUJASA =
-  'https://script.google.com/macros/s/AKfycbzo5PDy8sVg0jIjbQrIO_W-j_OuedTyJ6aH87lJHwEUT9v65uiyF4w87IR0sN7A-ZfN/exec';
+  'https://script.google.com/macros/s/AKfycbxv1xVI_P8jHa5Kq1IlXm0KhjsB-K1Zb46WmLV03cJ3aHwYzb_OgM5UY7YCjjDzAIf5Vg/exec';
 export const API_KASIR =
-  'https://script.google.com/macros/s/AKfycbwEDQ1co4qBw3b1sYAh8GxFiktvU1Jdt6Q6xq_AQiggdan1UEnqEuNZndXMUCOHY0sEDQ/exec';
+  'https://script.google.com/macros/s/AKfycbyAAF8BnF8aJRg-59JozUbaY-uklQDADoHWMYv_D985O2PVvivwM_d4qKPP-rfw4zMLSA/exec';
 
 export const MASTER_SHEET_ID = '1YV4mBF9uswh2YC5ZLM5aMR_xHS1CzFhFaryTZ-xP8zA';
+export const OPERASIONAL_SHEET_ID = '1HjjitWcluc4A4_c_GJIk5UixdfVskB6cGK640RWSgPE';
 export const LOGO_URL = 'https://i.ibb.co.com/xq9KTq7D/IMG-20261116-WA0038.jpg';
 
 export const STORAGE_TIMER_KEY = 'anteng_riwayat';
@@ -559,6 +563,7 @@ export async function fetchUserLoginSheet(): Promise<UserLoginRecord[]> {
   let idxRole = -1;
   let idxStatus = -1;
   let idxNama = -1;
+  let idxFoto = -1;
 
   for (let c = 0; c < cols.length; c++) {
     const lbl = String(cols[c]?.label || cols[c]?.id || '').toUpperCase().trim();
@@ -567,6 +572,7 @@ export async function fetchUserLoginSheet(): Promise<UserLoginRecord[]> {
     else if (lbl === 'ROLE' || lbl === 'JABATAN' || lbl === 'HAK_AKSES') idxRole = c;
     else if (lbl === 'STATUS') idxStatus = c;
     else if (lbl === 'NAMA' || lbl === 'NAMA_PETUGAS' || lbl === 'NAMA_LENGKAP' || lbl === 'FULL_NAME') idxNama = c;
+    else if (lbl === 'FOTO' || lbl === 'PHOTO' || lbl === 'GAMBAR') idxFoto = c;
   }
 
   let dataStartRow = 0;
@@ -580,6 +586,7 @@ export async function fetchUserLoginSheet(): Promise<UserLoginRecord[]> {
       else if (lbl === 'ROLE' || lbl === 'JABATAN' || lbl === 'HAK_AKSES') idxRole = c;
       else if (lbl === 'STATUS') idxStatus = c;
       else if (lbl === 'NAMA' || lbl === 'NAMA_PETUGAS' || lbl === 'NAMA_LENGKAP' || lbl === 'FULL_NAME') idxNama = c;
+      else if (lbl === 'FOTO' || lbl === 'PHOTO' || lbl === 'GAMBAR') idxFoto = c;
     }
     if (idxUser !== -1) dataStartRow = 1;
   }
@@ -598,6 +605,7 @@ export async function fetchUserLoginSheet(): Promise<UserLoginRecord[]> {
     const urole = getGvizCellText(cells[idxRole]);
     const ustatus = getGvizCellText(cells[idxStatus]) || 'AKTIF';
     let unama = idxNama >= 0 ? getGvizCellText(cells[idxNama]) : '';
+    const ufoto = idxFoto >= 0 ? normalizeImgUrl(getGvizCellText(cells[idxFoto])) : '';
     if (!unama) {
       for (let extra = 4; extra < cells.length; extra++) {
         const cand = getGvizCellText(cells[extra]);
@@ -618,6 +626,7 @@ export async function fetchUserLoginSheet(): Promise<UserLoginRecord[]> {
       role: urole,
       status: ustatus,
       nama: unama || uname,
+      foto: ufoto || undefined,
     });
   }
 
@@ -1027,6 +1036,158 @@ export async function fetchMasterPramudi(): Promise<MasterPramudiItem[]> {
   } catch {
     return [];
   }
+}
+
+export async function fetchMasterPramujasa(): Promise<MasterPramujasaItem[]> {
+  try {
+    const url = `https://docs.google.com/spreadsheets/d/${MASTER_SHEET_ID}/gviz/tq?tqx=out:json&sheet=MASTER_PRAMUJASA&t=${Date.now()}`;
+    const res = await fetchWithTimeout(url, undefined, 12000);
+    if (!res.ok) return [];
+    const txt = await res.text();
+    const g = parseGvizJson(txt);
+    if (!g || g.status === 'error' || !g.table?.rows) return [];
+
+    const cols = g.table.cols || [];
+    const rows = g.table.rows || [];
+    let idxId = -1;
+    let idxNama = -1;
+    let idxAwal = -1;
+    let idxStatus = -1;
+
+    for (let c = 0; c < cols.length; c++) {
+      const lbl = String(cols[c]?.label || cols[c]?.id || '').toUpperCase().trim();
+      if (lbl === 'ID_PRAMUJASA') idxId = c;
+      else if (lbl === 'NAMA_PRAMUJASA' || lbl === 'NAMA') idxNama = c;
+      else if (lbl === 'AWAL_OPERASIONAL' || lbl === 'AWAL_OPERSIONAL') idxAwal = c;
+      else if (lbl === 'STATUS') idxStatus = c;
+    }
+
+    let startRow = 0;
+    if (idxId === -1 && idxNama === -1 && rows.length > 0) {
+      const fc = rows[0]?.c || [];
+      for (let c = 0; c < fc.length; c++) {
+        const lbl = getGvizCellText(fc[c]).toUpperCase();
+        if (lbl === 'ID_PRAMUJASA') idxId = c;
+        else if (lbl === 'NAMA_PRAMUJASA' || lbl === 'NAMA') idxNama = c;
+        else if (lbl === 'AWAL_OPERASIONAL' || lbl === 'AWAL_OPERSIONAL') idxAwal = c;
+        else if (lbl === 'STATUS') idxStatus = c;
+      }
+      if (idxId !== -1 || idxNama !== -1) startRow = 1;
+    }
+
+    if (idxId === -1) idxId = 0;
+    if (idxNama === -1) idxNama = 1;
+    if (idxAwal === -1) idxAwal = 2;
+    if (idxStatus === -1) idxStatus = 3;
+
+    const list: MasterPramujasaItem[] = [];
+    for (let i = startRow; i < rows.length; i++) {
+      const cells = rows[i]?.c || [];
+      const id = getGvizCellText(cells[idxId]);
+      const nama = getGvizCellText(cells[idxNama]);
+      if (!nama || nama.toUpperCase() === 'NAMA_PRAMUJASA' || id.toUpperCase() === 'ID_PRAMUJASA') {
+        continue;
+      }
+      const status = (getGvizCellText(cells[idxStatus]) || 'AKTIF').toUpperCase();
+      if (status && !['AKTIF', 'ACTIVE'].includes(status)) continue;
+      list.push({
+        id: id || nama,
+        nama,
+        awalOperasional: getGvizCellText(cells[idxAwal]),
+        status,
+      });
+    }
+    return list;
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchDataOperasional(): Promise<OperasionalMap> {
+  const map: OperasionalMap = {};
+  try {
+    const url = `https://docs.google.com/spreadsheets/d/${OPERASIONAL_SHEET_ID}/gviz/tq?tqx=out:json&sheet=DATA_OPERASIONAL&t=${Date.now()}`;
+    const res = await fetchWithTimeout(url, undefined, 12000);
+    if (!res.ok) return map;
+    const txt = await res.text();
+    const g = parseGvizJson(txt);
+    if (!g || g.status === 'error' || !g.table?.rows) return map;
+
+    const cols = g.table.cols || [];
+    const rows = g.table.rows || [];
+    const idxMap: Record<string, number> = {};
+
+    for (let c = 0; c < cols.length; c++) {
+      const lbl = String(cols[c]?.label || cols[c]?.id || '').toUpperCase().trim();
+      if (lbl) idxMap[lbl] = c;
+    }
+
+    let startRow = 0;
+    if (idxMap['ID_PERJALANAN'] === undefined && rows.length > 0) {
+      const fc = rows[0]?.c || [];
+      for (let c = 0; c < fc.length; c++) {
+        const lbl = getGvizCellText(fc[c]).toUpperCase().trim();
+        if (lbl) idxMap[lbl] = c;
+      }
+      if (idxMap['ID_PERJALANAN'] !== undefined) startRow = 1;
+    }
+
+    const iIdPerj = idxMap['ID_PERJALANAN'] ?? 0;
+    const iIdMan = idxMap['ID_MANIFEST'] ?? 1;
+    const iTgl = idxMap['TANGGAL_OPERASIONAL'] ?? 2;
+    const iKor = idxMap['ID_KORIDOR'] ?? 3;
+    const iJad = idxMap['ID_JADWAL'] ?? 4;
+    const iArm = idxMap['ID_ARMADA'] ?? 5;
+    const iRit = idxMap['ID_RIT'] ?? 6;
+    const iPola = idxMap['POLA_OPERASIONAL'] ?? 8;
+    const iJam = idxMap['JAM_BERANGKAT'] ?? 9;
+    const iPramudi = idxMap['ID_PRAMUDI'] ?? 10;
+    const iPramujasa = idxMap['ID_PRAMUJASA'] ?? 11;
+    const iTimer = idxMap['ID_TIMER'] ?? 12;
+    const iKasir = idxMap['ID_KASIR'] ?? 13;
+    const iPpa = idxMap['ID_PPA'] ?? 14;
+    const iStatus = idxMap['STATUS_PERJALANAN'] ?? 15;
+
+    for (let i = startRow; i < rows.length; i++) {
+      const cells = rows[i]?.c || [];
+      const idPerjalanan = getGvizCellText(cells[iIdPerj]).trim();
+      if (!idPerjalanan || idPerjalanan.toUpperCase() === 'ID_PERJALANAN') continue;
+      const key = idPerjalanan.toUpperCase();
+      map[key] = {
+        idPerjalanan,
+        idManifest: getGvizCellText(cells[iIdMan]),
+        tanggalOperasional: getGvizCellText(cells[iTgl]),
+        koridor: getGvizCellText(cells[iKor]).toUpperCase(),
+        idJadwal: getGvizCellText(cells[iJad]).toUpperCase(),
+        idArmada: getGvizCellText(cells[iArm]).toUpperCase(),
+        rit: getGvizCellText(cells[iRit]).toUpperCase(),
+        polaOperasional: getGvizCellText(cells[iPola]).toUpperCase().trim(),
+        jamBerangkat: getGvizCellText(cells[iJam]),
+        idPramudi: getGvizCellText(cells[iPramudi]).trim(),
+        idPramujasa: getGvizCellText(cells[iPramujasa]).trim(),
+        idTimer: getGvizCellText(cells[iTimer]).trim(),
+        idKasir: getGvizCellText(cells[iKasir]).trim(),
+        idPpa: getGvizCellText(cells[iPpa]).trim(),
+        statusPerjalanan: getGvizCellText(cells[iStatus]).trim(),
+      };
+    }
+    return map;
+  } catch {
+    return map;
+  }
+}
+
+export function findOperasionalRecord(
+  map: OperasionalMap | undefined,
+  idPerjalanan: string,
+  fallbackIdPerjalanan?: string
+): OperasionalRecord | null {
+  if (!map) return null;
+  const key = String(idPerjalanan || '').toUpperCase().trim();
+  if (key && map[key]) return map[key];
+  const fbKey = String(fallbackIdPerjalanan || '').toUpperCase().trim();
+  if (fbKey && map[fbKey]) return map[fbKey];
+  return null;
 }
 
 export async function fetchMasterHalte(): Promise<MasterHalteItem[]> {

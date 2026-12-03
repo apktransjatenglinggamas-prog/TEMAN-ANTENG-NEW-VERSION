@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Preview Login, Perubahan Role & Absensi - TEMAN ANTENG</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --primary: #0277bd;
+      --primary-dark: #01579b;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --ok-bg: #e8f5e9;
+      --ok-text: #1b5e20;
+      --err-bg: #ffebee;
+      --err-text: #b71c1c;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 24px 16px 48px;
+      gap: 14px;
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--card);
+      border-radius: 22px;
+      padding: 26px 22px;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.1);
+      border: 1px solid #e2e8f0;
+    }
+
+    .logo-box {
+      width: 78px;
+      height: 78px;
+      margin: 0 auto 10px;
+      border-radius: 50%;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13px;
+      color: var(--primary-dark);
+      text-align: center;
+    }
+
+    .brand-title {
+      text-align: center;
+      margin: 0;
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+    }
+
+    .brand-sub {
+      text-align: center;
+      margin: 4px 0 20px;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .brand-sub strong {
+      color: #334155;
+      font-weight: 600;
+    }
+
+    .field-group {
+      margin-bottom: 14px;
+    }
+
+    .field-group label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #1e293b;
+    }
+
+    .field-group input,
+    .field-group select {
+      width: 100%;
+      padding: 11px 13px;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      font-size: 14px;
+      outline: none;
+      background: #fff;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .field-group input:focus,
+    .field-group select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(2, 119, 189, 0.14);
+    }
+
+    .pwd-wrapper {
+      position: relative;
+    }
+
+    .pwd-wrapper input {
+      padding-right: 42px;
+    }
+
+    .toggle-pwd {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-size: 16px;
+      color: var(--muted);
+      padding: 4px;
+    }
+
+    .btn-masuk {
+      width: 100%;
+      margin-top: 6px;
+      padding: 13px;
+      border: none;
+      border-radius: 12px;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .btn-masuk:hover {
+      background: var(--primary-dark);
+    }
+
+    .btn-masuk:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    .status-box {
+      margin-top: 14px;
+      padding: 11px 12px;
+      border-radius: 12px;
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      font-size: 12.5px;
+      font-weight: 600;
+      text-align: center;
+      line-height: 1.4;
+    }
+
+    .status-box.error {
+      background: var(--err-bg);
+      color: var(--err-text);
+    }
+
+    /* Panel uji HTML Viewer */
+    .viewer-panel {
+      width: 100%;
+      max-width: 400px;
+      background: #fffbeb;
+      border: 1px dashed #f59e0b;
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 12px;
+      color: #78350f;
+    }
+
+    .viewer-panel-title {
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .sample-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .chip-btn {
+      border: 1px solid #d97706;
+      background: #ffffff;
+      color: #92400e;
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .chip-btn:hover {
+      background: #fef3c7;
+    }
+
+    .helper-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .helper-row input[type="date"] {
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1px solid #d97706;
+      font-size: 11.5px;
+      background: #fff;
+    }
+
+    /* Panel Sesi Aktif setelah Lanjutkan */
+    .session-card {
+      width: 100%;
+      max-width: 400px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 18px;
+      padding: 16px;
+      display: none;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
+    }
+
+    .session-card.show {
+      display: block;
+    }
+
+    .session-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .btn-logout {
+      border: none;
+      border-radius: 10px;
+      background: #dc2626;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+
+    .btn-logout:hover {
+      background: #b91c1c;
+    }
+
+    .session-card pre {
+      margin: 10px 0 0;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 11px;
+      border-radius: 12px;
+      overflow-x: auto;
+      font-size: 11px;
+      line-height: 1.45;
+    }
+
+    /* Modal Konfirmasi & Modal Logout */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+      overflow-y: auto;
+    }
+
+    .modal-backdrop.show {
+      display: flex;
+    }
+
+    .confirm-card {
+      width: 100%;
+      max-width: 360px;
+      border-radius: 22px;
+      border: 2px solid #dc2626;
+      background: linear-gradient(180deg, #fff59d 0%, #ffee58 72%, #9ccc65 100%);
+      padding: 18px 15px 16px;
+      text-align: center;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.3);
+      color: #0f172a;
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+
+    .confirm-card h3 {
+      margin: 0 0 10px;
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .foto-petugas {
+      width: 92px;
+      height: 112px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 2px solid #ffffff;
+      background: #ea580c;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+    }
+
+    .nama-petugas {
+      margin: 8px 0 6px;
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .role-text {
+      font-size: 13.5px;
+      line-height: 1.35;
+      margin-bottom: 8px;
+    }
+
+    .role-text strong {
+      display: block;
+      font-size: 15.5px;
+      font-weight: 900;
+      margin-top: 2px;
+    }
+
+    .detail-penugasan {
+      background: rgba(255, 255, 255, 0.7);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      line-height: 1.45;
+      margin-bottom: 8px;
+      text-align: left;
+    }
+
+    .instruksi-text {
+      font-size: 11.8px;
+      line-height: 1.38;
+      margin: 0 0 10px;
+    }
+
+    .override-box {
+      display: none;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid #94a3b8;
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 10px;
+      text-align: left;
+    }
+
+    .override-box.show {
+      display: block;
+    }
+
+    .override-row-title {
+      font-size: 11.5px;
+      font-weight: 800;
+      margin-bottom: 8px;
+      color: #0f172a;
+    }
+
+    .override-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      margin-bottom: 7px;
+    }
+
+    .override-box label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      margin-bottom: 3px;
+      color: #1e293b;
+    }
+
+    .override-box input,
+    .override-box select {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid #64748b;
+      font-size: 12px;
+      font-weight: 600;
+      background: #fff;
+      color: #0f172a;
+    }
+
+    .override-box input[readonly] {
+      background: #f1f5f9;
+      color: #334155;
+    }
+
+    .action-row {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr 1fr;
+      gap: 6px;
+      align-items: stretch;
+    }
+
+    .jam-box {
+      background: #ffffff;
+      border: 1.5px solid #334155;
+      border-radius: 9px;
+      padding: 4px 6px;
+      text-align: left;
+    }
+
+    .jam-box label {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      color: #475569;
+    }
+
+    .jam-box input {
+      width: 100%;
+      border: none;
+      padding: 1px 0 0;
+      font-size: 13px;
+      font-weight: 800;
+      color: #0f172a;
+      outline: none;
+      background: transparent;
+    }
+
+    .btn-aksi {
+      background: #ffffff;
+      border: 1.5px solid #334155;
+      border-radius: 9px;
+      padding: 6px 5px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #0f172a;
+      cursor: pointer;
+      line-height: 1.2;
+    }
+
+    .btn-aksi:hover {
+      background: #f1f5f9;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. TAMPILAN LOGIN 2 KOLOM -->
+  <div class="login-card">
+    <div class="logo-box">TJ<br />KOR01</div>
+    <h1 class="brand-title">TEMAN ANTENG</h1>
+    <p class="brand-sub">
+      Teknologi Manajemen Transjateng<br />
+      <strong>BRT Trans Jateng · KOR01</strong>
+    </p>
+
+    <form id="loginForm" onsubmit="handleLoginSubmit(event)">
+      <div class="field-group">
+        <label for="username">User Name</label>
+        <input
+          type="text"
+          id="username"
+          name="username"
+          placeholder="Masukkan User Name"
+          autocomplete="username"
+          required
+        />
+      </div>
+
+      <div class="field-group">
+        <label for="password">Password</label>
+        <div class="pwd-wrapper">
+          <input
+            type="password"
+            id="password"
+            name="password"
+            placeholder="Masukkan Password"
+            autocomplete="current-password"
+            required
+          />
+          <button type="button" class="toggle-pwd" onclick="togglePassword()" title="Tampilkan / Sembunyikan Password">
+            👁
+          </button>
+        </div>
+      </div>
+
+      <button type="submit" id="btnMasuk" class="btn-masuk">MASUK</button>
+    </form>
+
+    <div id="statusBanner" class="status-box">
+      Siap. Silakan masukkan Username &amp; Password.
+    </div>
+  </div>
+
+  <!-- 2. PANEL BANTU PENGUJIAN DI HTML VIEWER -->
+  <div class="viewer-panel">
+    <div class="viewer-panel-title">
+      <span>Pratinjau HTML Viewer</span>
+      <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+        <input type="checkbox" id="useMockMode" checked />
+        Simulasi Lokal
+      </label>
+    </div>
+    <div>Pilih akun uji (password: <b>1234</b>) lalu klik <b>MASUK</b>:</div>
+    <div class="sample-chips">
+      <button type="button" class="chip-btn" onclick="fillDemo('kharisma1', '1234')">Pramujasa (kharisma1)</button>
+      <button type="button" class="chip-btn" onclick="fillDemo('ali1', '1234')">Timer (ali1)</button>
+      <button type="button" class="chip-btn" onclick="fillDemo('chandra1', '1234')">PPA (chandra1)</button>
+      <button type="button" class="chip-btn" onclick="fillDemo('putik1', '1234')">Kasir (putik1)</button>
+    </div>
+    <div class="helper-row">
+      <span>Tanggal Operasional:</span>
+      <input type="date" id="tanggalOps" value="2026-12-01" />
+    </div>
+  </div>
+
+  <!-- 3. PANEL SESI AKTIF & LOGOUT -->
+  <div id="sessionCard" class="session-card">
+    <div class="session-header">
+      <div>
+        <div style="font-size:13px;font-weight:800;">Sesi Aktif (localStorage)</div>
+        <div id="sessionSummary" style="font-size:11.5px;color:#475569;">-</div>
+      </div>
+      <button type="button" class="btn-logout" onclick="openLogoutModal()">
+        Logout &amp; Jam Pulang
+      </button>
+    </div>
+    <pre id="sessionJson"></pre>
+  </div>
+
+  <!-- 4. POP-UP KONFIRMASI PENUGASAN & PERUBAHAN ROLE -->
+  <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="confirm-card">
+      <h3>Selamat Datang,</h3>
+      <img id="cfFoto" class="foto-petugas" src="" alt="Foto Petugas" onerror="this.style.display='none'" />
+      <div id="cfNama" class="nama-petugas">-</div>
+
+      <div class="role-text">
+        Role anda hari ini
+        <strong id="cfRoleUtama">-</strong>
+      </div>
+
+      <div id="cfDetail" class="detail-penugasan">-</div>
+
+      <p class="instruksi-text">
+        Apabila sudah sesuai <b>Lanjutkan</b> dan apabila tidak sesuai, pilih <b>Perubahan Role</b>.<br />
+        Jangan lupa isi <b>Jam Masuk</b> terlebih dahulu.
+      </p>
+
+      <!-- Kolom Perubahan Role (hanya untuk PRAMUJASA, TIMER, PPA) -->
+      <div id="overrideBox" class="override-box">
+        <div class="override-row-title">
+          Role Awal: <span id="lblRoleAwal">-</span> → Role Baru:
+        </div>
+        <div style="margin-bottom:7px;">
+          <select id="selectRoleBaru"></select>
+        </div>
+
+        <div class="override-grid">
+          <div>
+            <label for="shiftAwal">Shift Awal</label>
+            <input type="text" id="shiftAwal" readonly />
+          </div>
+          <div>
+            <label for="shiftBaru">Shift Baru (jika beda)</label>
+            <select id="shiftBaru">
+              <option value="">Sama (Tidak Berubah)</option>
+              <option value="SHIFT 1">SHIFT 1</option>
+              <option value="SHIFT 2">SHIFT 2</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="margin-bottom:7px;">
+          <label for="alasanPergantianRole">Alasan Pergantian Role</label>
+          <select id="alasanPergantianRole">
+            <option value="Tukar Shift">Tukar Shift</option>
+            <option value="Tukar Lambung">Tukar Lambung</option>
+            <option value="Tukar Off">Tukar Off</option>
+            <option value="Penyesuaian Operasional">Penyesuaian Operasional</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="alasanPerubahan">Alasan Perubahan</label>
+          <input type="text" id="alasanPerubahan" placeholder="Tuliskan alasan perubahan..." />
+        </div>
+      </div>
+
+      <div class="action-row">
+        <div class="jam-box">
+          <label for="jamMasuk">Jam Masuk</label>
+          <input type="time" id="jamMasuk" required />
+        </div>
+        <button type="button" class="btn-aksi" onclick="handleLanjutkan()">Lanjutkan</button>
+        <button type="button" class="btn-aksi" id="btnPerubahanRole" onclick="handlePerubahanRole()">
+          Perubahan Role
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. POP-UP LOGOUT & ISI JAM PULANG -->
+  <div id="logoutModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="confirm-card">
+      <h3>Konfirmasi Pulang</h3>
+      <div id="loNama" class="nama-petugas">-</div>
+      <div id="loInfo" class="detail-penugasan">-</div>
+
+      <div class="jam-box" style="margin: 10px auto; max-width: 180px; text-align: center;">
+        <label for="jamPulang">Jam Pulang</label>
+        <input type="time" id="jamPulang" required />
+      </div>
+
+      <p class="instruksi-text">
+        Jam pulang akan direkap ke kolom <b>PULANG (JAM)</b> pada sheet nama Anda, lalu sesi keluar (Logout).
+      </p>
+
+      <div style="display:flex;gap:8px;justify-content:center;">
+        <button type="button" class="btn-aksi" style="padding:8px 14px;" onclick="submitLogoutJamPulang()">
+          Simpan &amp; Logout
+        </button>
+        <button type="button" class="btn-aksi" style="padding:8px 12px;" onclick="closeLogoutModal()">
+          Batal
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const GAS_WEBAPP_URL = 'ISI_URL_WEB_APP_GOOGLE_APPS_SCRIPT_ANDA';
+    const ALLOWED_ROLE_CHANGE = ['PRAMUJASA', 'TIMER', 'PPA'];
+    const SESSION_KEY = 'TEMAN_ANTENG_SESSION';
+
+    const MOCK_ACCOUNTS = {
+      kharisma1: {
+        username: 'kharisma1',
+        password: '1234',
+        nama: 'KHARISMA MARGONO',
+        foto: '',
+        role_hari_ini: 'PRAMUJASA',
+        penugasan: {
+          tanggal: '2026-12-01',
+          id_petugas: 'PJ025',
+          no_lambung: 'LB14',
+          shift: 'SHIFT 2',
+          id_pramudi: 'PR008',
+          nama_pramudi: 'Suyoto',
+          pola_operasional: 'REGULER',
+          pos_lokasi: 'BP-BK',
+          ringkasan_label: 'PRAMUJASA LB14,',
+          daftar_perjalanan_kasir: []
+        }
+      },
+      ali1: {
+        username: 'ali1',
+        password: '1234',
+        nama: 'ALI SETIADI',
+        foto: '',
+        role_hari_ini: 'TIMER',
+        penugasan: {
+          tanggal: '2026-12-01',
+          id_petugas: 'TM001',
+          no_lambung: '',
+          shift: 'SHIFT 2',
+          id_pramudi: '',
+          nama_pramudi: '',
+          pola_operasional: 'REGULER',
+          pos_lokasi: 'BP (BULUPITU)',
+          ringkasan_label: 'TIMER - REGULER (BP)',
+          daftar_perjalanan_kasir: []
+        }
+      },
+      chandra1: {
+        username: 'chandra1',
+        password: '1234',
+        nama: 'CHANDRA',
+        foto: '',
+        role_hari_ini: 'PPA',
+        penugasan: {
+          tanggal: '2026-12-01',
+          id_petugas: 'PPA1',
+          no_lambung: '',
+          shift: 'SHIFT 2',
+          id_pramudi: '',
+          nama_pramudi: '',
+          pola_operasional: 'REGULER',
+          pos_lokasi: 'JOMPO',
+          ringkasan_label: 'PPA - POS JOMPO',
+          daftar_perjalanan_kasir: []
+        }
+      },
+      putik1: {
+        username: 'putik1',
+        password: '1234',
+        nama: 'PUTIK',
+        foto: '',
+        role_hari_ini: 'KASIR',
+        penugasan: {
+          tanggal: '2026-12-01',
+          id_petugas: 'KSR004',
+          no_lambung: '',
+          shift: 'SHIFT 1',
+          id_pramudi: '',
+          nama_pramudi: '',
+          pola_operasional: 'REGULER',
+          pos_lokasi: 'PURWOKERTO-PURBALINGGA',
+          ringkasan_label: 'ADMIN KASIR',
+          daftar_perjalanan_kasir: [
+            {
+              id_perjalanan: 'KOR01-LB01R0220261201',
+              id_armada: 'LB01',
+              id_rit: 'R02',
+              id_pramujasa: 'PJ001',
+              nama_pramujasa: 'Agnes SR',
+              nama_pramudi: 'Arjun'
+            }
+          ]
+        }
+      }
+    };
+
+    let currentAuthPayload = null;
+
+    function fillDemo(user, pass) {
+      document.getElementById('username').value = user;
+      document.getElementById('password').value = pass;
+      setStatus('Akun contoh terisi. Klik MASUK untuk membuka kotak konfirmasi.', false);
+    }
+
+    function togglePassword() {
+      const inp = document.getElementById('password');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    }
+
+    function setStatus(msg, isError) {
+      const el = document.getElementById('statusBanner');
+      el.textContent = msg;
+      el.className = isError ? 'status-box error' : 'status-box';
+    }
+
+    function nowHHMM() {
+      const now = new Date();
+      return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+
+    async function handleLoginSubmit(e) {
+      e.preventDefault();
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value.trim();
+      const tanggal = document.getElementById('tanggalOps').value;
+      const useMock = document.getElementById('useMockMode').checked;
+      const btn = document.getElementById('btnMasuk');
+
+      btn.disabled = true;
+      setStatus('Memverifikasi kredensial & penugasan DB_OPERASIONAL...', false);
+
+      try {
+        let data;
+        if (useMock) {
+          await new Promise(r => setTimeout(r, 200));
+          const found = MOCK_ACCOUNTS[username.toLowerCase()];
+          if (!found || found.password !== password) {
+            data = { success: false, message: 'Username atau Password tidak cocok.' };
+          } else {
+            data = {
+              success: true,
+              user: {
+                username: found.username,
+                nama: found.nama,
+                foto: found.foto,
+                role_hari_ini: found.role_hari_ini
+              },
+              penugasan: {
+                ...found.penugasan,
+                tanggal: tanggal || found.penugasan.tanggal
+              }
+            };
+          }
+        } else {
+          const res = await fetch(GAS_WEBAPP_URL, {
+            method: 'POST',
+            body: JSON.stringify({ action: 'login', username, password, tanggal })
+          });
+          data = await res.json();
+        }
+
+        if (!data.success) {
+          setStatus(data.message || 'Gagal login.', true);
+          return;
+        }
+
+        currentAuthPayload = data;
+        setStatus('Kredensial valid. Silakan konfirmasi penugasan.', false);
+        openConfirmModal(data);
+      } catch (err) {
+        setStatus('Kesalahan koneksi: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function openConfirmModal(data) {
+      const { user, penugasan } = data;
+      const roleAwal = String(user.role_hari_ini || '').toUpperCase();
+
+      document.getElementById('cfNama').textContent = user.nama + ',';
+      document.getElementById('cfRoleUtama').textContent = penugasan.ringkasan_label || roleAwal;
+
+      const imgEl = document.getElementById('cfFoto');
+      if (user.foto) {
+        imgEl.src = user.foto;
+        imgEl.style.display = 'inline-block';
+      } else {
+        imgEl.style.display = 'none';
+      }
+
+      const detailEl = document.getElementById('cfDetail');
+      if (roleAwal === 'PRAMUJASA') {
+        detailEl.innerHTML =
+          `• <b>No. Lambung:</b> ${penugasan.no_lambung || '-'} (${penugasan.shift || '-'})<br>` +
+          `• <b>Pramudi Bertugas:</b> ${penugasan.nama_pramudi || '-'}<br>` +
+          `• <b>Pola Operasional:</b> ${penugasan.pola_operasional || '-'}`;
+      } else if (roleAwal === 'TIMER') {
+        detailEl.innerHTML =
+          `• <b>Pola Operasional:</b> ${penugasan.pola_operasional || '-'}<br>` +
+          `• <b>Pos / Shift:</b> ${penugasan.pos_lokasi || '-'} · ${penugasan.shift || '-'}`;
+      } else if (roleAwal === 'PPA') {
+        detailEl.innerHTML =
+          `• <b>Pos Pantau:</b> ${penugasan.pos_lokasi || '-'}<br>` +
+          `• <b>Pola Operasional:</b> ${penugasan.pola_operasional || '-'}`;
+      } else if (roleAwal === 'KASIR') {
+        const jml = (penugasan.daftar_perjalanan_kasir || []).length;
+        detailEl.innerHTML =
+          `• <b>Auto-fill Pramujasa:</b> Aktif via ID_PERJALANAN (${jml} rit termuat)<br>` +
+          `• <b>Pola Operasional:</b> ${penugasan.pola_operasional || '-'}`;
+      } else {
+        detailEl.innerHTML = `• <b>Tanggal Operasional:</b> ${penugasan.tanggal || '-'}`;
+      }
+
+      document.getElementById('jamMasuk').value = nowHHMM();
+
+      // Siapkan field Perubahan Role (khusus PRAMUJASA, TIMER, PPA)
+      const isAllowedChange = ALLOWED_ROLE_CHANGE.includes(roleAwal);
+      document.getElementById('btnPerubahanRole').disabled = !isAllowedChange;
+      document.getElementById('btnPerubahanRole').title = isAllowedChange
+        ? 'Ubah Role / Shift dan isi Form Tukar'
+        : 'Perubahan role hanya untuk Pramujasa, Timer, dan PPA';
+
+      document.getElementById('lblRoleAwal').textContent = roleAwal;
+      document.getElementById('shiftAwal').value = penugasan.shift || '-';
+      document.getElementById('shiftBaru').value = '';
+      document.getElementById('alasanPerubahan').value = '';
+      document.getElementById('selectRoleBaru').innerHTML = ALLOWED_ROLE_CHANGE
+        .map(r => `<option value="${r}" ${r === roleAwal ? 'selected' : ''}>${r}</option>`)
+        .join('');
+
+      document.getElementById('overrideBox').classList.remove('show');
+      document.getElementById('confirmModal').classList.add('show');
+    }
+
+    function handlePerubahanRole() {
+      const roleAwal = String(currentAuthPayload?.user?.role_hari_ini || '').toUpperCase();
+      if (!ALLOWED_ROLE_CHANGE.includes(roleAwal)) {
+        alert('Perubahan role hanya berlaku untuk Pramujasa, Timer, dan PPA.');
+        return;
+      }
+      document.getElementById('overrideBox').classList.toggle('show');
+    }
+
+    async function handleLanjutkan() {
+      const jamMasuk = document.getElementById('jamMasuk').value;
+      if (!jamMasuk) {
+        alert('Jangan lupa isi Jam Masuk terlebih dahulu.');
+        document.getElementById('jamMasuk').focus();
+        return;
+      }
+
+      const roleAwal = String(currentAuthPayload.user.role_hari_ini || '').toUpperCase();
+      const overrideShown = document.getElementById('overrideBox').classList.contains('show');
+      let roleAktif = roleAwal;
+      let formTukarData = null;
+
+      if (overrideShown) {
+        if (!ALLOWED_ROLE_CHANGE.includes(roleAwal)) {
+          alert('Perubahan role hanya berlaku untuk Pramujasa, Timer, dan PPA.');
+          return;
+        }
+        const roleBaru = document.getElementById('selectRoleBaru').value;
+        const shiftAwal = document.getElementById('shiftAwal').value;
+        const shiftBaru = document.getElementById('shiftBaru').value || shiftAwal;
+        const alasanDropdown = document.getElementById('alasanPergantianRole').value;
+        const alasanTeks = document.getElementById('alasanPerubahan').value.trim();
+
+        if (!alasanTeks) {
+          alert('Silakan isi Alasan Perubahan terlebih dahulu.');
+          document.getElementById('alasanPerubahan').focus();
+          return;
+        }
+
+        roleAktif = roleBaru;
+        formTukarData = {
+          nama: currentAuthPayload.user.nama,
+          tanggal: currentAuthPayload.penugasan.tanggal,
+          role_awal: roleAwal,
+          role_baru: roleBaru,
+          shift_awal: shiftAwal,
+          shift_baru: shiftBaru,
+          lambung: currentAuthPayload.penugasan.no_lambung || '',
+          alasan_pergantian_role: alasanDropdown,
+          alasan_perubahan: alasanTeks
+        };
+      }
+
+      const sessionObj = {
+        username: currentAuthPayload.user.username,
+        nama: currentAuthPayload.user.nama,
+        foto: currentAuthPayload.user.foto,
+        role_db: roleAwal,
+        role_aktif: roleAktif,
+        perubahan_role: Boolean(formTukarData),
+        form_tukar: formTukarData,
+        jam_masuk: jamMasuk,
+        penugasan: currentAuthPayload.penugasan,
+        login_at: new Date().toISOString()
+      };
+
+      const useMock = document.getElementById('useMockMode').checked;
+      if (!useMock && GAS_WEBAPP_URL && !GAS_WEBAPP_URL.startsWith('ISI_URL')) {
+        await fetch(GAS_WEBAPP_URL, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'catatAbsensi',
+            tipe: 'MASUK',
+            nama: sessionObj.nama,
+            tanggal: sessionObj.penugasan.tanggal,
+            jam: jamMasuk,
+            shift: formTukarData ? formTukarData.shift_baru : sessionObj.penugasan.shift
+          })
+        });
+
+        if (formTukarData) {
+          await fetch(GAS_WEBAPP_URL, {
+            method: 'POST',
+            body: JSON.stringify({
+              action: 'submitFormTukar',
+              data: formTukarData
+            })
+          });
+        }
+      }
+
+      localStorage.setItem(SESSION_KEY, JSON.stringify(sessionObj));
+      document.getElementById('confirmModal').classList.remove('show');
+      renderActiveSession(sessionObj);
+      setStatus(
+        `Masuk: ${sessionObj.nama} (${sessionObj.role_aktif}) · Jam Masuk ${jamMasuk} → Rekap sheet "${sessionObj.nama}" kolom MASUK (JAM).`,
+        false
+      );
+    }
+
+    function renderActiveSession(sessionObj) {
+      const card = document.getElementById('sessionCard');
+      document.getElementById('sessionSummary').textContent =
+        `${sessionObj.nama} · Role: ${sessionObj.role_aktif} · Masuk: ${sessionObj.jam_masuk}`;
+      document.getElementById('sessionJson').textContent = JSON.stringify(sessionObj, null, 2);
+      card.classList.add('show');
+    }
+
+    function openLogoutModal() {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) {
+        alert('Tidak ada sesi aktif.');
+        return;
+      }
+      const session = JSON.parse(raw);
+      document.getElementById('loNama').textContent = session.nama;
+      document.getElementById('loInfo').innerHTML =
+        `• <b>Role Aktif:</b> ${session.role_aktif}<br>` +
+        `• <b>Jam Masuk Tercatat:</b> ${session.jam_masuk || '-'}`;
+      document.getElementById('jamPulang').value = nowHHMM();
+      document.getElementById('logoutModal').classList.add('show');
+    }
+
+    function closeLogoutModal() {
+      document.getElementById('logoutModal').classList.remove('show');
+    }
+
+    async function submitLogoutJamPulang() {
+      const jamPulang = document.getElementById('jamPulang').value;
+      if (!jamPulang) {
+        alert('Silakan isi Jam Pulang terlebih dahulu.');
+        document.getElementById('jamPulang').focus();
+        return;
+      }
+
+      const raw = localStorage.getItem(SESSION_KEY);
+      const session = raw ? JSON.parse(raw) : {};
+      const useMock = document.getElementById('useMockMode').checked;
+
+      if (!useMock && GAS_WEBAPP_URL && !GAS_WEBAPP_URL.startsWith('ISI_URL')) {
+        await fetch(GAS_WEBAPP_URL, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'catatAbsensi',
+            tipe: 'PULANG',
+            nama: session.nama,
+            tanggal: session.penugasan?.tanggal || new Date().toISOString().slice(0, 10),
+            jam: jamPulang,
+            shift: session.form_tukar?.shift_baru || session.penugasan?.shift || ''
+          })
+        });
+      }
+
+      localStorage.removeItem(SESSION_KEY);
+      closeLogoutModal();
+      document.getElementById('sessionCard').classList.remove('show');
+      document.getElementById('loginForm').reset();
+      setStatus(
+        `Logout berhasil. Jam Pulang ${jamPulang} direkap ke sheet "${session.nama || 'Petugas'}" kolom PULANG (JAM).`,
+        false
+      );
+    }
+
+    // Pulihkan sesi jika halaman di-refresh di HTML Viewer / browser
+    (function init() {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.nama) {
+            renderActiveSession(parsed);
+            setStatus(`Sesi aktif tersimpan untuk ${parsed.nama} (${parsed.role_aktif}).`, false);
+          }
+        } catch (_) {}
+      }
+    })();
+  </script>
+</body>
+</html>

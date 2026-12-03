@@ -23,7 +23,15 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import { KasirRecord, KategoriCounts, KategoriKey, LostFoundData, ToastType } from '../types/anteng';
+import {
+  KasirRecord,
+  KategoriCounts,
+  KategoriKey,
+  LostFoundData,
+  MasterPramujasaItem,
+  OperasionalMap,
+  ToastType,
+} from '../types/anteng';
 import {
   API_KASIR,
   API_PRAMUJASA,
@@ -37,6 +45,7 @@ import {
   cacheLfPhoto,
   clearLfPhotoCache,
   emptyKategoriCounts,
+  findOperasionalRecord,
   formatRupiah,
   getAppsScriptJson,
   hasSavedIdPerjalanan,
@@ -738,6 +747,8 @@ function KL2SheetView({
 
 interface KasirScreenProps {
   petugasNama: string;
+  dataOperasional?: OperasionalMap;
+  masterPramujasa?: MasterPramujasaItem[];
   onBackToLogin: () => void;
   onOpenLostFound: () => void;
   showToast: (msg: string, type?: ToastType) => void;
@@ -746,6 +757,8 @@ interface KasirScreenProps {
 
 export function KasirScreen({
   petugasNama,
+  dataOperasional,
+  masterPramujasa,
   onBackToLogin,
   onOpenLostFound,
   showToast,
@@ -1173,14 +1186,39 @@ export function KasirScreen({
     };
   }, [riwayat, idPerjalanan, matriks, tunaiPnp, nonTunaiPnp, qrisPnp, tapPnp, siAntengPnp, manualPnp, koridor, lb, shift, tanggal, petugasNama, ket, pramujasaKL1]);
 
-  // KL1 TTD PRAMUJASA — OTOMATIS seperti nama petugas kasir:
-  // Dijemput SEJAK ID_PERJALANAN terbentuk (bukan baru pas KL1 dibuka), jadi pas KL1
-  // dibuka namanya sudah ada. Hasilnya disimpan di HP (localStorage) per ID_PERJALANAN,
-  // jadi buka ID yang sama kedua kalinya langsung muncul tanpa jemput lagi — persis
-  // seperti petugas kasir yang sudah tersimpan di HP.
-  // Coba 2 jalur berurutan: (1) API Pramujasa, (2) API Kasir ?action=getPramujasa.
+  const operasionalRecord = useMemo(() => {
+    const fallbackId =
+      isCadangan && idPerjalananAsal.trim()
+        ? `${koridor}-${idPerjalananAsal.trim()}${rit}${tanggal.split('-').join('')}`
+        : undefined;
+    return findOperasionalRecord(dataOperasional, idPerjalanan, fallbackId);
+  }, [dataOperasional, idPerjalanan, isCadangan, idPerjalananAsal, koridor, rit, tanggal]);
+
+  const idPramujasaOperasional = (operasionalRecord?.idPramujasa || '').trim();
+
+  const namaPramujasaFromDb = useMemo(() => {
+    if (!idPramujasaOperasional) return '';
+    const idUp = idPramujasaOperasional.toUpperCase();
+    const found = (masterPramujasa || []).find(
+      (p) => p.id.toUpperCase().trim() === idUp
+    );
+    return (found?.nama || '').trim();
+  }, [idPramujasaOperasional, masterPramujasa]);
+
+  // KL1 TTD PRAMUJASA — OTOMATIS dari DB_OPERASIONAL (ID_PRAMUJASA) -> MASTER_PRAMUJASA,
+  // fallback ke cache lokal / API Pramujasa / API Kasir jika belum terdaftar di DB_OPERASIONAL.
   useEffect(() => {
     if (!idPerjalanan) return;
+    if (namaPramujasaFromDb) {
+      setPramujasaKL1(namaPramujasaFromDb);
+      setPramujasaKL1Loading(false);
+      try {
+        const cache = JSON.parse(localStorage.getItem('anteng_pramujasa_by_id') || '{}') as Record<string, string>;
+        cache[idPerjalanan] = namaPramujasaFromDb;
+        localStorage.setItem('anteng_pramujasa_by_id', JSON.stringify(cache));
+      } catch {}
+      return;
+    }
     let batal = false;
     // 1) Ambil dari simpanan HP dulu (langsung tampil)
     try {
@@ -1213,7 +1251,7 @@ export function KasirScreen({
       }
     })();
     return () => { batal = true; };
-  }, [idPerjalanan]);
+  }, [idPerjalanan, namaPramujasaFromDb]);
 
   // KL1: begitu dibuka, langsung siap print (Landscape via @page di KL1_CSS)
   // SIMPAN PDF: JANGAN auto-print. window.print() otomatis tanpa klik diblokir browser
@@ -1977,7 +2015,7 @@ export function KasirScreen({
           </span>
         </button>
         {terbuka && (
-          <div className="p-2.5 space-y-2 bg-white">
+          <div className="p-2.5 space-y-2 bg-violet-50">
             {KATEGORI_LIST.map((kat) => (
               <div key={kat.key} className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
                 <div className="flex justify-between items-center text-sm font-extrabold text-slate-800 mb-2">
@@ -2286,6 +2324,7 @@ export function KasirScreen({
                     {c}
                   </option>
                 ))}
+                <option value="PPT">PPT</option>
               </select>
             </div>
             <div>
@@ -2353,27 +2392,45 @@ export function KasirScreen({
           )}
 
 
-          <div>
-            <label className="block text-xs font-extrabold text-center text-slate-700 mb-1">
-              ID_PERJALANAN
-            </label>
-            <input
-              type="text"
-              value={idPerjalanan}
-              readOnly
-              className="w-full px-3 py-3 rounded-xl border-2 border-violet-600 bg-violet-50 font-mono-num font-extrabold text-center text-violet-950 text-lg"
-            />
-            {existingValidRecord && (
-              <div className="mt-2 rounded-xl border-2 border-red-300 bg-red-50 px-3 py-2 text-center text-xs font-extrabold text-red-800">
-                ID_PERJALANAN SUDAH ADA ({idPerjalanan})
+          {lb === 'PPT' ? (
+            <div className="rounded-2xl border-2 border-violet-400 bg-violet-50 p-3.5 text-center space-y-1.5">
+              <p className="text-xs font-extrabold text-violet-900 uppercase">✨ PPT HALTE (TIDAK MELEKAT PADA ARMADA)</p>
+              <div className="text-sm font-extrabold text-violet-950">
+                Nama Petugas: {petugasNama} · {shift}
               </div>
-            )}
-            {/* PRAMUJASA BERTUGAS — otomatis terisi dari DB_PRAMUJASA lewat ID_PERJALANAN, seperti petugas kasir */}
-            <div className="mt-2 rounded-xl border-2 border-violet-300 bg-violet-50 px-3 py-2 text-center">
-              <span className="text-xs font-extrabold text-violet-800">PRAMUJASA BERTUGAS: </span>
-              <span className="text-sm font-extrabold text-violet-950">{pramujasaKL1Loading ? 'Mengambil...' : (pramujasaKL1 || '— belum ketemu —')}</span>
+              <p className="text-[11px] font-semibold text-violet-700">
+                Kolom ID_Perjalanan dinonaktifkan karena PPT bersifat mandiri per halte.
+              </p>
             </div>
-          </div>
+          ) : (
+            <div>
+              <label className="block text-xs font-extrabold text-center text-slate-700 mb-1">
+                ID_PERJALANAN
+              </label>
+              <input
+                type="text"
+                value={idPerjalanan}
+                readOnly
+                className="w-full px-3 py-3 rounded-xl border-2 border-violet-600 bg-violet-50 font-mono-num font-extrabold text-center text-violet-950 text-lg"
+              />
+              {existingValidRecord && (
+                <div className="mt-2 rounded-xl border-2 border-red-300 bg-red-50 px-3 py-2 text-center text-xs font-extrabold text-red-800">
+                  ID_PERJALANAN SUDAH ADA ({idPerjalanan})
+                </div>
+              )}
+              {/* PRAMUJASA BERTUGAS — otomatis terisi dari DB_OPERASIONAL -> MASTER_PRAMUJASA */}
+              <div className="mt-2 w-full px-3 py-3 rounded-xl border-2 border-violet-600 bg-violet-50 text-center">
+                <span className="text-xs font-extrabold text-violet-800">PRAMUJASA BERTUGAS: </span>
+                <span className="text-sm font-extrabold text-violet-950">
+                  {pramujasaKL1Loading
+                    ? 'Mengambil...'
+                    : pramujasaKL1
+                    ? `${pramujasaKL1}${idPramujasaOperasional ? ` (${idPramujasaOperasional})` : ''}`
+                    : '— belum ketemu —'}
+                </span>
+              </div>
+            </div>
+          )}
 
 
           {/* Matriks Setoran Per Kategori */}
@@ -2389,7 +2446,7 @@ export function KasirScreen({
             {renderBlokJenis('tunai', 'PNP TUNAI', 'bg-emerald-600 text-white', '', matriks.subTunaiPnp, matriks.subTunaiRp, openJenis.tunai, () => toggleJenis('tunai'))}
             {renderBlokJenis('nonTunai', 'PNP NON-TUNAI', 'bg-sky-600 text-white', '', matriks.subNonTunaiPnp, matriks.subNonTunaiRp, openJenis.nonTunai, () => toggleJenis('nonTunai'))}
             {renderBlokJenis('manual', 'PNP MANUAL', 'bg-amber-500 text-white', '', matriks.subManualPnp, matriks.subManualRp, openJenis.manual, () => toggleJenis('manual'))}
-            {renderBlokJenis('ppt', 'PNP PPT', 'bg-violet-600 text-white', '', matriks.subPptPnp, 0, openJenis.ppt, () => toggleJenis('ppt'))}
+            {lb !== 'PPT' && renderBlokJenis('ppt', 'PNP PPT', 'bg-violet-600 text-white', '', matriks.subPptPnp, 0, openJenis.ppt, () => toggleJenis('ppt'))}
 
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs font-extrabold text-blue-900 space-y-1">
               <div className="flex justify-between">

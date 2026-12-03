@@ -8,6 +8,7 @@ export interface UserLoginRecord {
   role: string;
   status: string;
   nama: string;
+  foto?: string;
 }
 
 export interface MasterRitInfo {
@@ -24,6 +25,33 @@ export interface MasterPramudiItem {
   awalOperasional?: string;
   status: string;
 }
+
+export interface MasterPramujasaItem {
+  id: string;
+  nama: string;
+  awalOperasional?: string;
+  status: string;
+}
+
+export interface OperasionalRecord {
+  idPerjalanan: string;
+  idManifest?: string;
+  tanggalOperasional?: string;
+  koridor?: string;
+  idJadwal?: string;
+  idArmada?: string;
+  rit?: string;
+  polaOperasional: string;
+  jamBerangkat?: string;
+  idPramudi: string;
+  idPramujasa: string;
+  idTimer?: string;
+  idKasir?: string;
+  idPpa?: string;
+  statusPerjalanan?: string;
+}
+
+export type OperasionalMap = Record<string, OperasionalRecord>;
 
 export interface MasterHalteItem {
   id: string;

@@ -773,12 +773,17 @@ export function PpaScreen({
           )}
 
           <div>
-            <label className="block text-xs font-extrabold text-slate-700 mb-1">ID_PERJALANAN</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs font-extrabold text-slate-700">ID_PERJALANAN</label>
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-700">
+                DB_OPERASIONAL
+              </span>
+            </div>
             <input
               type="text"
               value={idPerjalanan}
               readOnly
-              className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-rose-50 font-mono-num font-extrabold text-center text-blue-900 text-lg"
+              className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-rose-50 font-mono-num font-extrabold text-center text-red-800 text-lg"
             />
             {existingValidRecord && (
               <div className="mt-2 rounded-xl border-2 border-red-300 bg-red-50 px-3 py-2 text-center text-xs font-extrabold text-red-800">
@@ -787,15 +792,24 @@ export function PpaScreen({
             )}
           </div>
 
-          {/* ARAH dari MASTER_RIT — tampil, tidak bisa diketik */}
-          <div className={`rounded-2xl border-2 p-3.5 text-sm ${arahKetemu ? 'bg-violet-50 border-violet-200 text-slate-800' : 'bg-red-50 border-red-200 text-red-900'}`}>
-            <p className="font-extrabold">ARAH (MASTER_RIT)</p>
-            <p className="font-extrabold text-base">{arahLabel}</p>
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs font-extrabold text-slate-700">ARAH (MASTER_RIT)</label>
+              <span className={`inline-flex items-center gap-1 text-xs font-bold ${arahKetemu ? 'text-blue-700' : 'text-red-600'}`}>
+                {arahKetemu ? 'MASTER_RIT' : 'BELUM KETEMU'}
+              </span>
+            </div>
+            <input
+              type="text"
+              value={arahLabel}
+              readOnly
+              className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-rose-50 font-mono-num font-extrabold text-center text-red-800 text-lg"
+            />
             {!arahKetemu && (
-              <p className="text-xs mt-1">ARAH tidak ketemu di MASTER_RIT untuk {lb} + {rit}. Cek LB / RIT atau isi MASTER_RIT.</p>
+              <p className="text-xs mt-1 text-red-600 font-semibold">ARAH tidak ketemu di MASTER_RIT untuk {lb} + {rit}. Cek LB / RIT atau isi MASTER_RIT.</p>
             )}
             {ritInfo && !ritInfo.arah && (
-              <p className="text-xs mt-1">MASTER_RIT ketemu tapi kolom arah kosong — arah diambil dari nama POS sebagai fallback.</p>
+              <p className="text-xs mt-1 text-amber-700 font-semibold">MASTER_RIT ketemu tapi kolom arah kosong — arah diambil dari nama POS sebagai fallback.</p>
             )}
           </div>
 

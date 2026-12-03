@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, RefreshCw, PackageSearch } from 'lucide-react';
-import { MasterJadwalMap, MasterRitMap, TimerLookupData, TimerRecord, ToastType } from '../types/anteng';
+import {
+  MasterJadwalMap,
+  MasterRitMap,
+  OperasionalMap,
+  TimerLookupData,
+  TimerRecord,
+  ToastType,
+} from '../types/anteng';
 import {
   API_TIMER,
   IDS_TIMER_KEY,
@@ -9,6 +16,7 @@ import {
   LIST_RIT,
   STORAGE_TIMER_KEY,
   bacaStorage,
+  findOperasionalRecord,
   getAppsScriptJson,
   getTerminalAwalFromMasterRit,
   hasSavedIdPerjalanan,
@@ -28,6 +36,7 @@ interface TimerScreenProps {
   petugasNama: string;
   masterJadwal: MasterJadwalMap;
   masterRit: MasterRitMap;
+  dataOperasional?: OperasionalMap;
   onReloadMaster: () => Promise<void>;
   onBackToLogin: () => void;
   onOpenLostFound: () => void;
@@ -39,6 +48,7 @@ export function TimerScreen({
   petugasNama,
   masterJadwal,
   masterRit,
+  dataOperasional,
   onReloadMaster,
   onBackToLogin,
   onOpenLostFound,
@@ -56,7 +66,6 @@ export function TimerScreen({
   const isCadangan = lb === 'LBC01';
   const tampilPanelCadangan = isCadangan || statusPerjalanan === 'LANJUTAN_SETELAH_PERBAIKAN';
   const statusPerjalananEfektif = tampilPanelCadangan ? statusPerjalanan : 'NORMAL';
-  const [pola, setPola] = useState('REGULER');
   const [jadwal, setJadwal] = useState('');
   const [aktual, setAktual] = useState(jamSekarangHHMM());
   const [totPnp, setTotPnp] = useState('4');
@@ -81,6 +90,17 @@ export function TimerScreen({
         : `${koridor}-${lb}${rit}${tanggal.split('-').join('')}`,
     [koridor, lb, rit, tanggal, isCadangan, idPerjalananAsal]
   );
+
+  const operasionalRecord = useMemo(() => {
+    const fallbackId =
+      isCadangan && idPerjalananAsal.trim()
+        ? `${koridor}-${idPerjalananAsal.trim()}${rit}${tanggal.split('-').join('')}`
+        : undefined;
+    return findOperasionalRecord(dataOperasional, idPerjalanan, fallbackId);
+  }, [dataOperasional, idPerjalanan, isCadangan, idPerjalananAsal, koridor, rit, tanggal]);
+
+  const polaDariOperasional = (operasionalRecord?.polaOperasional || '').toUpperCase().trim();
+  const pola = polaDariOperasional || 'REGULER';
 
   const terminalAwal = useMemo(() => {
     const kunci = `${lb}-${rit}`;
@@ -502,18 +522,21 @@ export function TimerScreen({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-extrabold text-slate-700 mb-1">
-                Pola Operasional
+                Pola Operasional{' '}
+                <span className="text-[11px] font-semibold text-slate-500">
+                  {polaDariOperasional
+                    ? '(DB_OPERASIONAL)'
+                    : Object.keys(dataOperasional || {}).length === 0
+                    ? '(Memuat DB_OPERASIONAL...)'
+                    : '(Belum ada di DB_OPERASIONAL)'}
+                </span>
               </label>
-              <select
-                value={pola}
-                onChange={(e) => setPola(e.target.value)}
-                className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white"
-              >
-                <option value="REGULER">REGULER</option>
-                <option value="WEEKEND">WEEKEND</option>
-                <option value="LIBUR1">LIBUR1</option>
-                <option value="LIBUR2">LIBUR2</option>
-              </select>
+              <input
+                type="text"
+                value={polaDariOperasional || (Object.keys(dataOperasional || {}).length === 0 ? 'Memuat...' : 'REGULER')}
+                readOnly
+                className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-rose-50 font-bold text-center text-slate-900 cursor-not-allowed"
+              />
             </div>
             <div>
               <label className="block text-xs font-extrabold text-slate-700 mb-1">
