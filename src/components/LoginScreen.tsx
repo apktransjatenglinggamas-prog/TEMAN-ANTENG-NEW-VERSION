@@ -720,7 +720,8 @@ export function LoginScreen({
                   type="time"
                   value={jamMasuk}
                   onChange={(e) => setJamMasuk(e.target.value)}
-                  className="w-full border-0 p-0 text-[13px] font-extrabold text-black bg-transparent focus:outline-none"
+                  style={{ color: '#000000', backgroundColor: '#ffffff', colorScheme: 'light' }}
+                  className="w-full border-0 p-0 text-[13px] font-extrabold text-black bg-white focus:outline-none"
                 />
               </div>
 
