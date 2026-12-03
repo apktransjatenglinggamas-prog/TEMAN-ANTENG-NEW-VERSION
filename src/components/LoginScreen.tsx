@@ -574,7 +574,7 @@ export function LoginScreen({
               </strong>
             </div>
 
-            <div className="bg-white rounded-xl px-3 py-2 text-xs leading-relaxed mb-2.5 text-left text-black font-semibold">
+            <div className="!bg-white rounded-xl px-3 py-2 text-xs leading-relaxed mb-2.5 text-left text-black font-semibold">
               {penugasanInfo.roleAwal === 'PRAMUJASA' && (
                 <>
                   <div>
@@ -629,7 +629,7 @@ export function LoginScreen({
             </p>
 
             {overrideOpen && (
-              <div className="bg-white border border-black rounded-xl p-2.5 mb-3 text-left space-y-2 text-black">
+              <div className="!bg-white border border-black rounded-xl p-2.5 mb-3 text-left space-y-2 text-black">
                 <div className="text-[11.5px] font-extrabold text-black">
                   Role Awal: {penugasanInfo.roleAwal} → Role Baru:
                 </div>
@@ -638,7 +638,7 @@ export function LoginScreen({
                   <select
                     value={roleBaru}
                     onChange={(e) => setRoleBaru(e.target.value)}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-500 text-xs font-bold bg-white text-black"
+                    className="w-full px-2 py-1.5 rounded-lg border border-slate-500 text-xs font-bold !bg-white text-black"
                   >
                     {ALLOWED_ROLE_CHANGE.map((r) => (
                       <option key={r} value={r}>
@@ -657,7 +657,7 @@ export function LoginScreen({
                       type="text"
                       readOnly
                       value={penugasanInfo.shift}
-                      className="w-full px-2 py-1.5 rounded-lg border border-slate-400 text-xs font-semibold bg-white text-black"
+                      className="w-full px-2 py-1.5 rounded-lg border border-slate-400 text-xs font-semibold !bg-white text-black"
                     />
                   </div>
                   <div>
@@ -667,7 +667,7 @@ export function LoginScreen({
                     <select
                       value={shiftBaru}
                       onChange={(e) => setShiftBaru(e.target.value)}
-                      className="w-full px-2 py-1.5 rounded-lg border border-slate-500 text-xs font-semibold bg-white text-black"
+                      className="w-full px-2 py-1.5 rounded-lg border border-slate-500 text-xs font-semibold !bg-white text-black"
                     >
                       <option value="">Sama (Tidak Berubah)</option>
                       <option value="SHIFT 1">SHIFT 1</option>
@@ -683,7 +683,7 @@ export function LoginScreen({
                   <select
                     value={alasanPergantianRole}
                     onChange={(e) => setAlasanPergantianRole(e.target.value)}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-500 text-xs font-semibold bg-white text-black"
+                    className="w-full px-2 py-1.5 rounded-lg border border-slate-500 text-xs font-semibold !bg-white text-black"
                   >
                     <option value="Tukar Shift">Tukar Shift</option>
                     <option value="Tukar Lambung">Tukar Lambung</option>
@@ -701,14 +701,14 @@ export function LoginScreen({
                     placeholder="Tuliskan alasan perubahan..."
                     value={alasanPerubahan}
                     onChange={(e) => setAlasanPerubahan(e.target.value)}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-500 text-xs font-semibold bg-white text-black"
+                    className="w-full px-2 py-1.5 rounded-lg border border-slate-500 text-xs font-semibold !bg-white text-black"
                   />
                 </div>
               </div>
             )}
 
             <div className="grid grid-cols-[1.05fr_0.95fr_1fr] gap-1.5 items-stretch">
-              <div className="bg-white border-[1.5px] border-slate-700 rounded-[9px] px-1.5 py-1 text-left">
+              <div className="!bg-white border-[1.5px] border-slate-700 rounded-[9px] px-1.5 py-1 text-left">
                 <label
                   htmlFor="cf-jam-masuk"
                   className="block text-[10px] font-bold text-black"
@@ -727,7 +727,7 @@ export function LoginScreen({
               <button
                 type="button"
                 onClick={handleLanjutkan}
-                className="bg-white hover:bg-white border-[1.5px] border-slate-700 rounded-[9px] px-1.5 py-1.5 text-[11.5px] font-extrabold text-black cursor-pointer leading-tight"
+                className="!bg-white hover:!bg-white border-[1.5px] border-slate-700 rounded-[9px] px-1.5 py-1.5 text-[11.5px] font-extrabold text-black cursor-pointer leading-tight"
               >
                 Lanjutkan
               </button>
@@ -741,7 +741,7 @@ export function LoginScreen({
                     ? 'Ubah Role / Shift dan isi Form Tukar'
                     : 'Perubahan role hanya untuk Pramujasa, Timer, dan PPA'
                 }
-                className="bg-white hover:bg-white disabled:opacity-50 disabled:cursor-not-allowed border-[1.5px] border-slate-700 rounded-[9px] px-1.5 py-1.5 text-[11.5px] font-extrabold text-black cursor-pointer leading-tight"
+                className="!bg-white hover:!bg-white disabled:opacity-50 disabled:cursor-not-allowed border-[1.5px] border-slate-700 rounded-[9px] px-1.5 py-1.5 text-[11.5px] font-extrabold text-black cursor-pointer leading-tight"
               >
                 Perubahan Role
               </button>
