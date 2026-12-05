@@ -13,6 +13,7 @@ import {
   STORAGE_TIMER_KEY,
   bacaStorage,
   getAppsScriptJson,
+  handleLogoutAbsensi,
   hasSavedIdPerjalanan,
   hitungSelisihMenit,
   jamKeMenit,
@@ -26,6 +27,7 @@ import {
   tulisStorage,
 } from '../utils/anteng';
 import { BrandLogo } from './BrandLogo';
+import { LogoutModal } from './LogoutModal';
 import { WhatsAppShareBox } from './WhatsAppShareBox';
 
 interface PpaScreenProps {
@@ -49,6 +51,7 @@ export function PpaScreen({
   showToast,
   setGlobalLoading,
 }: PpaScreenProps) {
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [tanggal, setTanggal] = useState(tglHariIni());
   const [pos, setPos] = useState(LIST_POS_PPA[0].value);
   const [koridor, setKoridor] = useState('KOR01');
@@ -644,15 +647,41 @@ export function PpaScreen({
               Validasi setelah bus sampai di POS. Jam tiba tidak boleh lebih cepat dari jam berangkat.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onBackToLogin}
-            className="absolute top-3 right-3 w-10 h-10 rounded-full bg-slate-900/90 text-white flex items-center justify-center hover:bg-slate-900 cursor-pointer"
-            aria-label="Kembali ke Login"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
+          <div className="absolute top-3 right-3 flex flex-col gap-1">
+            <button
+              type="button"
+              onClick={onBackToLogin}
+              className="w-10 h-10 rounded-full bg-slate-900/90 text-white flex items-center justify-center hover:bg-slate-900 cursor-pointer shadow"
+              aria-label="Kembali ke Menu Utama"
+              title="Kembali ke Menu Utama"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowLogoutModal(true)}
+              className="w-10 h-10 rounded-full bg-red-800 text-white flex items-center justify-center hover:bg-red-900 cursor-pointer shadow text-[10px] font-bold"
+              aria-label="Keluar / Logout"
+              title="Keluar / Logout"
+            >
+              OUT
+            </button>
+          </div>
         </div>
+
+        {showLogoutModal && (
+          <LogoutModal
+            petugasNama={petugasNama}
+            role="PPA"
+            onConfirmLogout={(jp) => {
+              setShowLogoutModal(false);
+              handleLogoutAbsensi('PPA', jp);
+              onBackToLogin();
+            }}
+            onCancel={() => setShowLogoutModal(false)}
+            showToast={showToast}
+          />
+        )}
 
         <div className="p-5 space-y-4">
           <div className="text-center">

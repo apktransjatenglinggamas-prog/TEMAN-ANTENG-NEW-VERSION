@@ -46,6 +46,7 @@ import {
   findOperasionalRecord,
   formatRupiah,
   getAppsScriptJson,
+  handleLogoutAbsensi,
   hasSavedIdPerjalanan,
   jamSekarangHHMM,
   kompresGambarFile,
@@ -58,6 +59,7 @@ import {
   getTerminalAkhirFromMasterRit,
 } from '../utils/anteng';
 import { BrandLogo } from './BrandLogo';
+import { LogoutModal } from './LogoutModal';
 
 const KASIR_DRAFT_KEY = 'anteng_kasir_draft';
 
@@ -758,6 +760,7 @@ export function KasirScreen({
   onOpenLostFound,
   showToast,
 }: KasirScreenProps) {
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [tanggal, setTanggal] = useState(tglHariIni());
   const [initialDraft] = useState<Partial<KasirDraft>>(() => readKasirDraft(tglHariIni()));
   const [koridor, setKoridor] = useState(initialDraft.koridor || 'KOR01');
@@ -2205,15 +2208,41 @@ export function KasirScreen({
               Isi data setoran &amp; rekonsiliasi dengan teliti ya!
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onBackToLogin}
-            className="absolute top-3 right-3 w-10 h-10 rounded-full bg-slate-900/90 text-white flex items-center justify-center hover:bg-slate-900 cursor-pointer"
-            aria-label="Kembali ke Login"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
+          <div className="absolute top-3 right-3 flex flex-col gap-1">
+            <button
+              type="button"
+              onClick={onBackToLogin}
+              className="w-10 h-10 rounded-full bg-slate-900/90 text-white flex items-center justify-center hover:bg-slate-900 cursor-pointer shadow"
+              aria-label="Kembali ke Menu Utama"
+              title="Kembali ke Menu Utama"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowLogoutModal(true)}
+              className="w-10 h-10 rounded-full bg-red-800 text-white flex items-center justify-center hover:bg-red-900 cursor-pointer shadow text-[10px] font-bold"
+              aria-label="Keluar / Logout"
+              title="Keluar / Logout"
+            >
+              OUT
+            </button>
+          </div>
         </div>
+
+        {showLogoutModal && (
+          <LogoutModal
+            petugasNama={petugasNama}
+            role="Kasir"
+            onConfirmLogout={(jp) => {
+              setShowLogoutModal(false);
+              handleLogoutAbsensi('KASIR', jp);
+              onBackToLogin();
+            }}
+            onCancel={() => setShowLogoutModal(false)}
+            showToast={showToast}
+          />
+        )}
 
         <div className="p-5 space-y-4">
           <div className="text-center">

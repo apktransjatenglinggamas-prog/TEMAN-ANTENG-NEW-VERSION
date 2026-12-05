@@ -1,5 +1,5 @@
-export type RoleType = 'Timer' | 'PPA' | 'Pramujasa' | 'Kasir';
-export type ScreenId = 's1' | 's2' | 's3' | 's4' | 's5' | 's6';
+export type RoleType = 'Timer' | 'PPA' | 'Pramujasa' | 'Kasir' | 'PPT';
+export type ScreenId = 's1' | 's2' | 's3' | 's4' | 's5' | 's6' | 's7';
 export type ToastType = 'ok' | 'warn' | 'err' | '';
 
 export interface UserLoginRecord {
@@ -33,6 +33,13 @@ export interface MasterPramujasaItem {
   status: string;
 }
 
+export interface MasterPetugasItem {
+  id: string;
+  nama: string;
+  awalOperasional?: string;
+  status: string;
+}
+
 export interface OperasionalRecord {
   idPerjalanan: string;
   idManifest?: string;
@@ -48,10 +55,33 @@ export interface OperasionalRecord {
   idTimer?: string;
   idKasir?: string;
   idPpa?: string;
+  idPptBulupitu?: string;
+  idPptBukateja?: string;
   statusPerjalanan?: string;
 }
 
 export type OperasionalMap = Record<string, OperasionalRecord>;
+
+export interface ManifestRecord {
+  idManifest: string;
+  tanggalOperasional: string;
+  koridor: string;
+  idArmada: string;
+  polaOperasional: string;
+  idPramudi: string;
+  idTimerShift1: string;
+  idTimerShift2: string;
+  idPramujasaShift1: string;
+  idPramujasaShift2: string;
+  idKasirShift1: string;
+  idKasirShift2: string;
+  idPpaShift1: string;
+  idPpaShift2: string;
+  idPptBulupitu: string;
+  idPptBukateja: string;
+  statusGenerate?: string;
+  statusOperasional?: string;
+}
 
 export interface MasterHalteItem {
   id: string;
@@ -261,4 +291,39 @@ export interface LostItemDisplay {
   foto2?: string;
   lokasi?: string;
   kategori?: string;
+}
+
+export interface PptRecord {
+  idTransaksi: string;
+  idDetail: string;
+  tanggal: string;
+  koridor: string;
+  noLambung: string;
+  rit: string;
+  idPerjalanan: string;
+  shift: string;
+  jamTiba: string;
+  idHalte: string;
+  namaHalte: string;
+  tunai: KategoriCounts;
+  qris: KategoriCounts;
+  tapping: KategoriCounts;
+  siAnteng: KategoriCounts;
+  nonTunai: KategoriCounts;
+  totalTunai: number;
+  totalQris: number;
+  totalTapping: number;
+  totalSiAnteng: number;
+  totalNonTunai: number;
+  totalPenumpang: number;
+  keterangan: string;
+  petugas: string;
+  idPramudi?: string;
+  namaPramudi?: string;
+  status: 'SEMENTARA' | 'TERVALIDASI' | 'GAGAL_KIRIM';
+  waktuKirim: string;
+  statusPerjalanan?: string;
+  idPerjalananAsal?: string;
+  titikGanti?: string;
+  halteTitikGanti?: string;
 }

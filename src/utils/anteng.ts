@@ -2,8 +2,10 @@ import {
   KategoriCounts,
   KategoriKey,
   LostItemDisplay,
+  ManifestRecord,
   MasterHalteItem,
   MasterJadwalMap,
+  MasterPetugasItem,
   MasterPosItem,
   MasterPramudiItem,
   MasterPramujasaItem,
@@ -22,6 +24,47 @@ export const API_PRAMUJASA =
   'https://script.google.com/macros/s/AKfycbxv1xVI_P8jHa5Kq1IlXm0KhjsB-K1Zb46WmLV03cJ3aHwYzb_OgM5UY7YCjjDzAIf5Vg/exec';
 export const API_KASIR =
   'https://script.google.com/macros/s/AKfycbyAAF8BnF8aJRg-59JozUbaY-uklQDADoHWMYv_D985O2PVvivwM_d4qKPP-rfw4zMLSA/exec';
+export const API_PPT = '';
+export const API_ABSENSI =
+  'https://script.google.com/macros/s/AKfycbwIwXIr8aDkLZdhwixzH_1HicmZAgOjZTVh3rTPHdbpgwYFRUm2T-uUbgJoTHu3WM5I/exec';
+
+export interface AbsensiPayload {
+  action: 'saveAbsensi';
+  tanggal: string;
+  nama: string;
+  username: string;
+  role: string;
+  jamMasuk?: string;
+  jamPulang?: string;
+  status: string;
+}
+
+export async function kirimAbsensiServer(payload: AbsensiPayload): Promise<AppsScriptPostResult> {
+  if (!API_ABSENSI) {
+    return { ok: true };
+  }
+  return await postAppsScriptJson(API_ABSENSI, payload, 20000);
+}
+
+export function handleLogoutAbsensi(defaultRole: string, jamPulang: string): void {
+  try {
+    const info = JSON.parse(localStorage.getItem('anteng_login_info') || '{}');
+    if (info && info.nama) {
+      void kirimAbsensiServer({
+        action: 'saveAbsensi',
+        tanggal: info.tanggal || tglHariIni(),
+        nama: info.nama,
+        username: info.username || info.nama,
+        role: info.roleAktif || info.roleAwal || defaultRole,
+        jamMasuk: info.jamMasuk || '',
+        jamPulang,
+        status: 'SELESAI_SHIFT',
+      });
+    }
+  } catch {
+    // ignore
+  }
+}
 
 export const MASTER_SHEET_ID = '1YV4mBF9uswh2YC5ZLM5aMR_xHS1CzFhFaryTZ-xP8zA';
 export const OPERASIONAL_SHEET_ID = '1HjjitWcluc4A4_c_GJIk5UixdfVskB6cGK640RWSgPE';
@@ -31,11 +74,13 @@ export const STORAGE_TIMER_KEY = 'anteng_riwayat';
 export const STORAGE_PPA_KEY = 'anteng_riwayat_ppa';
 export const STORAGE_PRAM_KEY = 'anteng_riwayat_pramujasa';
 export const STORAGE_KASIR_KEY = 'anteng_riwayat_kasir';
+export const STORAGE_PPT_KEY = 'anteng_riwayat_ppt';
 
 export const IDS_TIMER_KEY = 'anteng_saved_ids_timer';
 export const IDS_PPA_KEY = 'anteng_saved_ids_ppa';
 export const IDS_PRAM_KEY = 'anteng_saved_ids_pramujasa';
 export const IDS_KASIR_KEY = 'anteng_saved_ids_kasir';
+export const IDS_PPT_KEY = 'anteng_saved_ids_ppt';
 
 export const LIST_KORIDOR = ['KOR01'];
 export const LIST_RIT = ['R01', 'R02', 'R03', 'R04', 'R05', 'R06', 'R07', 'R08'];
@@ -527,6 +572,7 @@ export function normalRoleLogin(roleRaw: string): string {
   if (s === 'PPA') return 'PPA';
   if (s === 'PRAMUJASA' || s === 'PJS') return 'PRAMUJASA';
   if (s === 'KASIR' || s === 'KSR') return 'KASIR';
+  if (s === 'PPT' || s === 'PETUGASPENJUALTIKET' || s === 'PETUGAS_PENJUAL_TIKET') return 'PPT';
   return s;
 }
 
@@ -1146,7 +1192,9 @@ export async function fetchDataOperasional(): Promise<OperasionalMap> {
     const iTimer = idxMap['ID_TIMER'] ?? 12;
     const iKasir = idxMap['ID_KASIR'] ?? 13;
     const iPpa = idxMap['ID_PPA'] ?? 14;
-    const iStatus = idxMap['STATUS_PERJALANAN'] ?? 15;
+    const iPptBp = idxMap['ID_PPT_BULUPITU'] ?? 15;
+    const iPptBk = idxMap['ID_PPT_BUKATEJA'] ?? 16;
+    const iStatus = idxMap['STATUS_PERJALANAN'] ?? 17;
 
     for (let i = startRow; i < rows.length; i++) {
       const cells = rows[i]?.c || [];
@@ -1168,6 +1216,8 @@ export async function fetchDataOperasional(): Promise<OperasionalMap> {
         idTimer: getGvizCellText(cells[iTimer]).trim(),
         idKasir: getGvizCellText(cells[iKasir]).trim(),
         idPpa: getGvizCellText(cells[iPpa]).trim(),
+        idPptBulupitu: getGvizCellText(cells[iPptBp]).trim(),
+        idPptBukateja: getGvizCellText(cells[iPptBk]).trim(),
         statusPerjalanan: getGvizCellText(cells[iStatus]).trim(),
       };
     }
@@ -1175,6 +1225,178 @@ export async function fetchDataOperasional(): Promise<OperasionalMap> {
   } catch {
     return map;
   }
+}
+
+export async function fetchDataManifest(): Promise<ManifestRecord[]> {
+  const list: ManifestRecord[] = [];
+  try {
+    const url = `https://docs.google.com/spreadsheets/d/${OPERASIONAL_SHEET_ID}/gviz/tq?tqx=out:json&sheet=DATA_MANIFEST&t=${Date.now()}`;
+    const res = await fetchWithTimeout(url, undefined, 12000);
+    if (!res.ok) return list;
+    const txt = await res.text();
+    const g = parseGvizJson(txt);
+    if (!g || g.status === 'error' || !g.table?.rows) return list;
+
+    const cols = g.table.cols || [];
+    const rows = g.table.rows || [];
+    const idxMap: Record<string, number> = {};
+
+    for (let c = 0; c < cols.length; c++) {
+      const lbl = String(cols[c]?.label || cols[c]?.id || '').toUpperCase().trim();
+      if (lbl) idxMap[lbl] = c;
+    }
+
+    let startRow = 0;
+    if (idxMap['ID_MANIFEST'] === undefined && rows.length > 0) {
+      const fc = rows[0]?.c || [];
+      for (let c = 0; c < fc.length; c++) {
+        const lbl = getGvizCellText(fc[c]).toUpperCase().trim();
+        if (lbl) idxMap[lbl] = c;
+      }
+      if (idxMap['ID_MANIFEST'] !== undefined) startRow = 1;
+    }
+
+    const iIdMan = idxMap['ID_MANIFEST'] ?? 0;
+    const iTgl = idxMap['TANGGAL_OPERASIONAL'] ?? 1;
+    const iKor = idxMap['ID_KORIDOR'] ?? 2;
+    const iArm = idxMap['ID_ARMADA'] ?? 3;
+    const iPola = idxMap['POLA_OPERASIONAL'] ?? 4;
+    const iPramudi = idxMap['ID_PRAMUDI'] ?? 5;
+    const iTimer1 = idxMap['ID_TIMER_SHIFT1'] ?? 6;
+    const iTimer2 = idxMap['ID_TIMER_SHIFT2'] ?? 7;
+    const iPj1 = idxMap['ID_PRAMUJASA_SHIFT1'] ?? 8;
+    const iPj2 = idxMap['ID_PRAMUJASA_SHIFT2'] ?? 9;
+    const iKasir1 = idxMap['ID_KASIR_SHIFT1'] ?? 10;
+    const iKasir2 = idxMap['ID_KASIR_SHIFT2'] ?? 11;
+    const iPpa1 = idxMap['ID_PPA_SHIFT1'] ?? 12;
+    const iPpa2 = idxMap['ID_PPA_SHIFT2'] ?? 13;
+    const iPptBp = idxMap['ID_PPT_BULUPITU'] ?? 14;
+    const iPptBk = idxMap['ID_PPT_BUKATEJA'] ?? 15;
+    const iStatGen = idxMap['STATUS_GENERATE'] ?? 16;
+    const iStatOps = idxMap['STATUS_OPERASIONAL'] ?? 17;
+
+    for (let i = startRow; i < rows.length; i++) {
+      const cells = rows[i]?.c || [];
+      const idManifest = getGvizCellText(cells[iIdMan]).trim();
+      if (!idManifest || idManifest.toUpperCase() === 'ID_MANIFEST') continue;
+      list.push({
+        idManifest,
+        tanggalOperasional: getGvizCellText(cells[iTgl]).trim(),
+        koridor: getGvizCellText(cells[iKor]).toUpperCase().trim(),
+        idArmada: getGvizCellText(cells[iArm]).toUpperCase().trim(),
+        polaOperasional: getGvizCellText(cells[iPola]).toUpperCase().trim(),
+        idPramudi: getGvizCellText(cells[iPramudi]).trim(),
+        idTimerShift1: getGvizCellText(cells[iTimer1]).trim(),
+        idTimerShift2: getGvizCellText(cells[iTimer2]).trim(),
+        idPramujasaShift1: getGvizCellText(cells[iPj1]).trim(),
+        idPramujasaShift2: getGvizCellText(cells[iPj2]).trim(),
+        idKasirShift1: getGvizCellText(cells[iKasir1]).trim(),
+        idKasirShift2: getGvizCellText(cells[iKasir2]).trim(),
+        idPpaShift1: getGvizCellText(cells[iPpa1]).trim(),
+        idPpaShift2: getGvizCellText(cells[iPpa2]).trim(),
+        idPptBulupitu: getGvizCellText(cells[iPptBp]).trim(),
+        idPptBukateja: getGvizCellText(cells[iPptBk]).trim(),
+        statusGenerate: getGvizCellText(cells[iStatGen]).trim(),
+        statusOperasional: getGvizCellText(cells[iStatOps]).trim(),
+      });
+    }
+    return list;
+  } catch {
+    return list;
+  }
+}
+
+async function fetchMasterPetugasGeneric(
+  sheetName: string,
+  idHeaders: string[],
+  namaHeaders: string[]
+): Promise<MasterPetugasItem[]> {
+  try {
+    const url = `https://docs.google.com/spreadsheets/d/${MASTER_SHEET_ID}/gviz/tq?tqx=out:json&sheet=${sheetName}&t=${Date.now()}`;
+    const res = await fetchWithTimeout(url, undefined, 12000);
+    if (!res.ok) return [];
+    const txt = await res.text();
+    const g = parseGvizJson(txt);
+    if (!g || g.status === 'error' || !g.table?.rows) return [];
+
+    const cols = g.table.cols || [];
+    const rows = g.table.rows || [];
+    let idxId = -1;
+    let idxNama = -1;
+    let idxAwal = -1;
+    let idxStatus = -1;
+
+    for (let c = 0; c < cols.length; c++) {
+      const lbl = String(cols[c]?.label || cols[c]?.id || '').toUpperCase().trim();
+      if (idHeaders.includes(lbl)) idxId = c;
+      else if (namaHeaders.includes(lbl)) idxNama = c;
+      else if (lbl === 'AWAL_OPERASIONAL' || lbl === 'AWAL_OPERSIONAL') idxAwal = c;
+      else if (lbl === 'STATUS') idxStatus = c;
+    }
+
+    let startRow = 0;
+    if (idxId === -1 && idxNama === -1 && rows.length > 0) {
+      const fc = rows[0]?.c || [];
+      for (let c = 0; c < fc.length; c++) {
+        const lbl = getGvizCellText(fc[c]).toUpperCase().trim();
+        if (idHeaders.includes(lbl)) idxId = c;
+        else if (namaHeaders.includes(lbl)) idxNama = c;
+        else if (lbl === 'AWAL_OPERASIONAL' || lbl === 'AWAL_OPERSIONAL') idxAwal = c;
+        else if (lbl === 'STATUS') idxStatus = c;
+      }
+      if (idxId !== -1 || idxNama !== -1) startRow = 1;
+    }
+
+    if (idxId === -1) idxId = 0;
+    if (idxNama === -1) idxNama = 1;
+    if (idxAwal === -1) idxAwal = 2;
+    if (idxStatus === -1) idxStatus = 3;
+
+    const list: MasterPetugasItem[] = [];
+    for (let i = startRow; i < rows.length; i++) {
+      const cells = rows[i]?.c || [];
+      const id = getGvizCellText(cells[idxId]).trim();
+      const nama = getGvizCellText(cells[idxNama]).trim();
+      if (!nama || namaHeaders.includes(nama.toUpperCase()) || idHeaders.includes(id.toUpperCase())) {
+        continue;
+      }
+      const status = (getGvizCellText(cells[idxStatus]) || 'AKTIF').toUpperCase().trim();
+      if (status && !['AKTIF', 'ACTIVE'].includes(status)) continue;
+      list.push({
+        id: id || nama,
+        nama,
+        awalOperasional: getGvizCellText(cells[idxAwal]).trim(),
+        status,
+      });
+    }
+    return list;
+  } catch {
+    return [];
+  }
+}
+
+export function fetchMasterPetugasTimer(): Promise<MasterPetugasItem[]> {
+  return fetchMasterPetugasGeneric(
+    'MASTER_PETUGAS_TIMER',
+    ['ID_TIMER'],
+    ['NAMA_TIMER', 'NAMA']
+  );
+}
+
+export function fetchMasterPetugasPpa(): Promise<MasterPetugasItem[]> {
+  return fetchMasterPetugasGeneric(
+    'MASTER_PETUGAS_PPA',
+    ['ID_PPA'],
+    ['NAMA_PPA', 'NAMA']
+  );
+}
+
+export function fetchMasterKasir(): Promise<MasterPetugasItem[]> {
+  return fetchMasterPetugasGeneric(
+    'MASTER_KASIR',
+    ['ID_KASIR'],
+    ['NAMA_KASIR', 'NAMA']
+  );
 }
 
 export function findOperasionalRecord(

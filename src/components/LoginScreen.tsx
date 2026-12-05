@@ -2,6 +2,8 @@ import { FormEvent, useState } from 'react';
 import { Eye, EyeOff, Moon, RefreshCw, Sun } from 'lucide-react';
 import { ThemeMode } from '../App';
 import {
+  ManifestRecord,
+  MasterPetugasItem,
   MasterPramudiItem,
   MasterPramujasaItem,
   OperasionalMap,
@@ -10,7 +12,14 @@ import {
   ToastType,
   UserLoginRecord,
 } from '../types/anteng';
-import { jamSekarangHHMM, normalRoleLogin, tglHariIni } from '../utils/anteng';
+import {
+  getTerminalAwalFromMasterRit,
+  jamSekarangHHMM,
+  kirimAbsensiServer,
+  normalRoleLogin,
+  pad2,
+  tglHariIni,
+} from '../utils/anteng';
 import { BrandLogo } from './BrandLogo';
 
 interface LoginScreenProps {
@@ -18,16 +27,22 @@ interface LoginScreenProps {
   usersLoaded: boolean;
   usersError: string | null;
   onReloadUsers: () => Promise<UserLoginRecord[]>;
+  onReloadOperasional?: () => Promise<OperasionalMap>;
+  onReloadManifest?: () => Promise<ManifestRecord[]>;
   onLoginSuccess: (user: UserLoginRecord, role: RoleType) => void;
   showToast: (msg: string, type?: ToastType) => void;
   theme?: ThemeMode;
   onToggleTheme?: () => void;
   dataOperasional?: OperasionalMap;
+  dataManifest?: ManifestRecord[];
   masterPramudi?: MasterPramudiItem[];
   masterPramujasa?: MasterPramujasaItem[];
+  masterPetugasTimer?: MasterPetugasItem[];
+  masterPetugasPpa?: MasterPetugasItem[];
+  masterKasir?: MasterPetugasItem[];
 }
 
-const ALLOWED_ROLE_CHANGE = ['PRAMUJASA', 'TIMER', 'PPA'] as const;
+const ALLOWED_ROLE_CHANGE = ['PRAMUJASA', 'TIMER', 'PPA', 'PPT'] as const;
 const LOGIN_INFO_STORAGE_KEY = 'anteng_login_info';
 
 function normText(v: string | undefined | null): string {
@@ -37,10 +52,33 @@ function normText(v: string | undefined | null): string {
     .trim();
 }
 
+function normTanggalOperasional(raw: string | undefined | null): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const gvizDate = s.match(/^Date\((\d+),(\d+),(\d+)/i);
+  if (gvizDate) {
+    const y = Number(gvizDate[1]);
+    const m = Number(gvizDate[2]) + 1;
+    const d = Number(gvizDate[3]);
+    return `${y}-${pad2(m)}-${pad2(d)}`;
+  }
+  const slash = s.match(/^(\d{1,2})[/\-](\d{1,2})[/\-](\d{4})$/);
+  if (slash) {
+    return `${slash[3]}-${pad2(slash[2])}-${pad2(slash[1])}`;
+  }
+  const iso = s.match(/^(\d{4})[/\-](\d{1,2})[/\-](\d{1,2})/);
+  if (iso) {
+    return `${iso[1]}-${pad2(iso[2])}-${pad2(iso[3])}`;
+  }
+  return '';
+}
+
 function toRoleType(roleNorm: string): RoleType {
   if (roleNorm === 'TIMER') return 'Timer';
   if (roleNorm === 'PPA') return 'PPA';
   if (roleNorm === 'PRAMUJASA') return 'Pramujasa';
+  if (roleNorm === 'PPT') return 'PPT';
   return 'Kasir';
 }
 
@@ -56,6 +94,123 @@ function inferShiftFromRit(ritList: string[]): string {
   return 'SHIFT 1 & 2';
 }
 
+function stripTrailingDigits(v: string): string {
+  return v.replace(/\d+$/g, '').trim();
+}
+
+function matchPetugasMaster<T extends { id: string; nama: string }>(
+  user: UserLoginRecord,
+  list: T[]
+): T | undefined {
+  if (!list.length) return undefined;
+  const namaNorm = normText(user.nama || user.username);
+  const userNorm = normText(user.username);
+  const namaNoDigit = stripTrailingDigits(namaNorm);
+  const userNoDigit = stripTrailingDigits(userNorm);
+  const namaWords = namaNoDigit.split(' ').filter(Boolean);
+  const firstWord = namaWords[0] || '';
+  const secondWord = namaWords[1] || '';
+
+  let bestItem: T | undefined;
+  let bestScore = 0;
+
+  for (const item of list) {
+    const pId = normText(item.id);
+    const pNama = normText(item.nama);
+    if (!pNama && !pId) continue;
+    const pWords = pNama.split(' ').filter(Boolean);
+    const pFirst = pWords[0] || '';
+    const pSecond = pWords[1] || '';
+
+    let score = 0;
+    if (
+      pNama === namaNorm ||
+      pNama === namaNoDigit ||
+      pId === namaNorm ||
+      pId === userNorm
+    ) {
+      score = 100;
+    } else if (
+      namaNorm.length >= 3 &&
+      (pNama.startsWith(namaNorm) || namaNorm.startsWith(pNama))
+    ) {
+      score = 80;
+    } else if (
+      namaNoDigit.length >= 3 &&
+      (pNama.startsWith(namaNoDigit) || namaNoDigit.startsWith(pNama))
+    ) {
+      score = 75;
+    } else if (
+      firstWord.length >= 3 &&
+      firstWord === pFirst &&
+      secondWord &&
+      pSecond &&
+      (secondWord.startsWith(pSecond) ||
+        pSecond.startsWith(secondWord) ||
+        secondWord[0] === pSecond[0])
+    ) {
+      score = 65;
+    } else if (firstWord.length >= 3 && firstWord === pFirst) {
+      score = 45;
+    } else if (
+      userNoDigit.length >= 3 &&
+      (pFirst === userNoDigit || pNama.startsWith(userNoDigit))
+    ) {
+      score = 35;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestItem = item;
+    }
+  }
+
+  return bestItem;
+}
+
+function parseKeyValAssignments(raw: string | undefined): { key: string; id: string }[] {
+  const s = String(raw || '').trim();
+  if (!s) return [];
+  return s
+    .split(/[|,;]+/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const sepIdx = part.search(/[=:]/);
+      if (sepIdx >= 0) {
+        return {
+          key: normText(part.slice(0, sepIdx)),
+          id: normText(part.slice(sepIdx + 1)),
+        };
+      }
+      return { key: '', id: normText(part) };
+    })
+    .filter((item) => Boolean(item.id));
+}
+
+function formatPosPpaLabel(posKey: string): string {
+  const k = normText(posKey);
+  if (!k) return '';
+  if (k === 'JOMPO') return 'POS JOMPO';
+  if (k === 'PBG' || k === 'PURBALINGGA') return 'POS PURBALINGGA';
+  return k.startsWith('POS ') ? k : `POS ${k}`;
+}
+
+function formatTerminalLabel(termKey: string): string {
+  const k = normText(termKey);
+  if (!k) return '';
+  if (k === 'BP' || k === 'BULUPITU') return 'TERMINAL BULUPITU';
+  if (k === 'BK' || k === 'BUKATEJA') return 'TERMINAL BUKATEJA';
+  return k.startsWith('TERMINAL ') ? k : `TERMINAL ${k}`;
+}
+
+function combineShiftLabels(hasS1: boolean, hasS2: boolean): string {
+  if (hasS1 && hasS2) return 'SHIFT 1 & 2';
+  if (hasS1) return 'SHIFT 1';
+  if (hasS2) return 'SHIFT 2';
+  return '-';
+}
+
 interface PenugasanInfo {
   tanggal: string;
   roleAwal: string;
@@ -65,120 +220,721 @@ interface PenugasanInfo {
   namaPramudi: string;
   polaOperasional: string;
   posLokasi: string;
+  idManifest?: string;
+  jumlahRit: number;
   jumlahRitKasir: number;
+  jadwalTerdeteksi: boolean;
 }
 
-function buildPenugasanInfo(
+function buildPenugasanInfoFromManifest(
   user: UserLoginRecord,
-  dataOperasional: OperasionalMap,
+  refManifest: ManifestRecord[],
+  refOpsRows: OperasionalRecord[],
   masterPramudi: MasterPramudiItem[],
-  masterPramujasa: MasterPramujasaItem[]
+  masterPramujasa: MasterPramujasaItem[],
+  masterPetugasTimer: MasterPetugasItem[],
+  masterPetugasPpa: MasterPetugasItem[],
+  masterKasir: MasterPetugasItem[]
 ): PenugasanInfo {
   const today = tglHariIni();
-  const todayCompact = today.replace(/-/g, '');
-  const roleAwal = normalRoleLogin(user.role);
-  const allRows = Object.values(dataOperasional || {});
-  const todayRows = allRows.filter((r) =>
-    String(r.idPerjalanan || '').toUpperCase().endsWith(todayCompact)
-  );
-  const refRows = todayRows.length > 0 ? todayRows : allRows;
-
+  const roleBase = normalRoleLogin(user.role);
   const defaultPola =
-    refRows.find((r) => r.polaOperasional)?.polaOperasional || 'REGULER';
+    refManifest.find((m) => m.polaOperasional)?.polaOperasional ||
+    refOpsRows.find((r) => r.polaOperasional)?.polaOperasional ||
+    'REGULER';
 
-  const namaNorm = normText(user.nama || user.username);
-  const firstWord = namaNorm.split(' ')[0] || '';
+  if (roleBase === 'PPT') {
+    const matchedPj = matchPetugasMaster(user, masterPramujasa);
+    const pptKeyNorm = matchedPj ? normText(matchedPj.id) : normText(user.nama || user.username);
 
-  if (roleAwal === 'PRAMUJASA') {
-    const matchedPj =
-      masterPramujasa.find((p) => normText(p.nama) === namaNorm) ||
-      masterPramujasa.find(
-        (p) =>
-          firstWord.length >= 3 &&
-          (normText(p.nama).startsWith(firstWord) || namaNorm.startsWith(normText(p.nama)))
+    let pptBpS1 = false;
+    let pptBpS2 = false;
+    let pptBkS1 = false;
+    let pptBkS2 = false;
+    const pptMatchedManifests: ManifestRecord[] = [];
+
+    for (const m of refManifest) {
+      let rowMatchedPpt = false;
+      for (const a of parseKeyValAssignments(m.idPptBulupitu)) {
+        if (a.id === pptKeyNorm) {
+          rowMatchedPpt = true;
+          if (a.key.includes('2')) pptBpS2 = true;
+          else pptBpS1 = true;
+        }
+      }
+      for (const a of parseKeyValAssignments(m.idPptBukateja)) {
+        if (a.id === pptKeyNorm) {
+          rowMatchedPpt = true;
+          if (a.key.includes('2')) pptBkS2 = true;
+          else pptBkS1 = true;
+        }
+      }
+      if (rowMatchedPpt) pptMatchedManifests.push(m);
+    }
+
+    const hasPptBp = pptBpS1 || pptBpS2;
+    const hasPptBk = pptBkS1 || pptBkS2;
+    const hasPpt = hasPptBp || hasPptBk;
+
+    if (hasPpt) {
+      const terminals: string[] = [];
+      if (hasPptBp) terminals.push('TERMINAL BULUPITU');
+      if (hasPptBk) terminals.push('TERMINAL BUKATEJA');
+      const posLokasi = terminals.join(' & ');
+      const shift = combineShiftLabels(pptBpS1 || pptBkS1, pptBpS2 || pptBkS2);
+      const polaOperasional = pptMatchedManifests[0]?.polaOperasional || defaultPola;
+
+      return {
+        tanggal: today,
+        roleAwal: 'PPT',
+        ringkasanLabel: `PPT - ${posLokasi}`,
+        noLambung: '',
+        shift,
+        namaPramudi: '',
+        polaOperasional,
+        posLokasi,
+        jumlahRit: 0,
+        jumlahRitKasir: 0,
+        jadwalTerdeteksi: true,
+      };
+    }
+
+    return {
+      tanggal: today,
+      roleAwal: 'PPT',
+      ringkasanLabel: 'PPT (PETUGAS PENJUAL TIKET)',
+      noLambung: '',
+      shift: '-',
+      namaPramudi: '',
+      polaOperasional: defaultPola,
+      posLokasi: matchedPj?.awalOperasional || 'HALTE (NON-ARMADA)',
+      jumlahRit: 0,
+      jumlahRitKasir: 0,
+      jadwalTerdeteksi: false,
+    };
+  }
+
+  if (roleBase === 'PRAMUJASA') {
+    const matchedPj = matchPetugasMaster(user, masterPramujasa);
+    const pjKeyNorm = matchedPj ? normText(matchedPj.id) : normText(user.nama || user.username);
+
+    const s1Rows = refManifest.filter((m) => normText(m.idPramujasaShift1) === pjKeyNorm);
+    const s2Rows = refManifest.filter((m) => normText(m.idPramujasaShift2) === pjKeyNorm);
+    const pjRowsMap = new Map<string, ManifestRecord>();
+    for (const m of [...s1Rows, ...s2Rows]) {
+      pjRowsMap.set(m.idManifest, m);
+    }
+    const pjRows = Array.from(pjRowsMap.values());
+
+    if (pjRows.length > 0) {
+      const busList = Array.from(
+        new Set(pjRows.map((m) => m.idArmada).filter(Boolean))
       );
-
-    const pjRows: OperasionalRecord[] = matchedPj
-      ? refRows.filter(
-          (r) => normText(r.idPramujasa) === normText(matchedPj.id)
+      const noLambung = busList.join(' / ') || '-';
+      const shift = combineShiftLabels(s1Rows.length > 0, s2Rows.length > 0);
+      const polaOperasional = pjRows[0]?.polaOperasional || defaultPola;
+      const pramudiNames = Array.from(
+        new Set(
+          pjRows
+            .map((m) => {
+              const pid = m.idPramudi || '';
+              if (!pid) return '';
+              const matchedPr = masterPramudi.find(
+                (p) => normText(p.id) === normText(pid)
+              );
+              return matchedPr?.nama || pid;
+            })
+            .filter(Boolean)
         )
-      : [];
+      );
+      const namaPramudi = pramudiNames.join(' / ') || '-';
 
-    const firstRow = pjRows[0];
-    const noLambung = firstRow?.idArmada || '-';
-    const shift = pjRows.length > 0 ? inferShiftFromRit(pjRows.map((r) => r.rit || '')) : '-';
-    const polaOperasional = firstRow?.polaOperasional || defaultPola;
-    const pramudiId = firstRow?.idPramudi || '';
-    const matchedPr = masterPramudi.find(
-      (p) => normText(p.id) === normText(pramudiId)
-    );
-    const namaPramudi = matchedPr?.nama || pramudiId || '-';
+      return {
+        tanggal: today,
+        roleAwal: 'PRAMUJASA',
+        ringkasanLabel: noLambung !== '-' ? `PRAMUJASA ${noLambung}` : 'PRAMUJASA',
+        noLambung,
+        shift,
+        namaPramudi,
+        polaOperasional,
+        posLokasi: '-',
+        jumlahRit: 0,
+        jumlahRitKasir: 0,
+        jadwalTerdeteksi: true,
+      };
+    }
+
+    let pptBpS1 = false;
+    let pptBpS2 = false;
+    let pptBkS1 = false;
+    let pptBkS2 = false;
+    const pptMatchedManifests: ManifestRecord[] = [];
+
+    for (const m of refManifest) {
+      let rowMatchedPpt = false;
+      for (const a of parseKeyValAssignments(m.idPptBulupitu)) {
+        if (a.id === pjKeyNorm) {
+          rowMatchedPpt = true;
+          if (a.key.includes('2')) pptBpS2 = true;
+          else pptBpS1 = true;
+        }
+      }
+      for (const a of parseKeyValAssignments(m.idPptBukateja)) {
+        if (a.id === pjKeyNorm) {
+          rowMatchedPpt = true;
+          if (a.key.includes('2')) pptBkS2 = true;
+          else pptBkS1 = true;
+        }
+      }
+      if (rowMatchedPpt) pptMatchedManifests.push(m);
+    }
+
+    const hasPptBp = pptBpS1 || pptBpS2;
+    const hasPptBk = pptBkS1 || pptBkS2;
+    if (hasPptBp || hasPptBk) {
+      const terminals: string[] = [];
+      if (hasPptBp) terminals.push('TERMINAL BULUPITU');
+      if (hasPptBk) terminals.push('TERMINAL BUKATEJA');
+      const posLokasi = terminals.join(' & ');
+      const shift = combineShiftLabels(pptBpS1 || pptBkS1, pptBpS2 || pptBkS2);
+      const polaOperasional = pptMatchedManifests[0]?.polaOperasional || defaultPola;
+
+      return {
+        tanggal: today,
+        roleAwal: 'PPT',
+        ringkasanLabel: `PPT - ${posLokasi}`,
+        noLambung: '',
+        shift,
+        namaPramudi: '',
+        polaOperasional,
+        posLokasi,
+        jumlahRit: 0,
+        jumlahRitKasir: 0,
+        jadwalTerdeteksi: true,
+      };
+    }
 
     return {
       tanggal: today,
-      roleAwal,
-      ringkasanLabel: noLambung !== '-' ? `PRAMUJASA ${noLambung}` : 'PRAMUJASA',
-      noLambung,
-      shift,
-      namaPramudi,
-      polaOperasional,
+      roleAwal: 'PRAMUJASA',
+      ringkasanLabel: 'PRAMUJASA',
+      noLambung: '-',
+      shift: '-',
+      namaPramudi: '-',
+      polaOperasional: defaultPola,
       posLokasi: '-',
+      jumlahRit: 0,
       jumlahRitKasir: 0,
+      jadwalTerdeteksi: false,
     };
   }
 
-  if (roleAwal === 'TIMER') {
+  if (roleBase === 'TIMER') {
+    const matchedTm = matchPetugasMaster(user, masterPetugasTimer);
+    const tmKeyNorm = matchedTm ? normText(matchedTm.id) : normText(user.nama || user.username);
+    let hasS1 = false;
+    let hasS2 = false;
+    const termSet = new Set<string>();
+    const matchedRows: ManifestRecord[] = [];
+
+    for (const m of refManifest) {
+      let hitRow = false;
+      for (const a of parseKeyValAssignments(m.idTimerShift1)) {
+        if (a.id === tmKeyNorm) {
+          hasS1 = true;
+          hitRow = true;
+          const lbl = formatTerminalLabel(a.key);
+          if (lbl) termSet.add(lbl);
+        }
+      }
+      for (const a of parseKeyValAssignments(m.idTimerShift2)) {
+        if (a.id === tmKeyNorm) {
+          hasS2 = true;
+          hitRow = true;
+          const lbl = formatTerminalLabel(a.key);
+          if (lbl) termSet.add(lbl);
+        }
+      }
+      if (hitRow) matchedRows.push(m);
+    }
+
+    const posLokasi =
+      Array.from(termSet).join(' & ') ||
+      (matchedTm?.awalOperasional ? formatTerminalLabel(matchedTm.awalOperasional) : '') ||
+      'TERMINAL (BP / BK)';
+    const shift = combineShiftLabels(hasS1, hasS2);
+    const polaOperasional = matchedRows[0]?.polaOperasional || defaultPola;
+    const ritCount = refOpsRows.filter(
+      (r) => normText(r.idTimer) === tmKeyNorm
+    ).length;
+
     return {
       tanggal: today,
-      roleAwal,
-      ringkasanLabel: `TIMER - ${defaultPola}`,
+      roleAwal: 'TIMER',
+      ringkasanLabel:
+        matchedRows.length > 0 ? `TIMER - ${posLokasi}` : `TIMER - ${polaOperasional}`,
       noLambung: '',
-      shift: '-',
+      shift,
       namaPramudi: '',
-      polaOperasional: defaultPola,
-      posLokasi: 'TERMINAL (BP / BK)',
+      polaOperasional,
+      posLokasi,
+      jumlahRit: ritCount,
       jumlahRitKasir: 0,
+      jadwalTerdeteksi: matchedRows.length > 0,
     };
   }
 
-  if (roleAwal === 'PPA') {
+  if (roleBase === 'PPA') {
+    const matchedPpa = matchPetugasMaster(user, masterPetugasPpa);
+    const ppaKeyNorm = matchedPpa ? normText(matchedPpa.id) : normText(user.nama || user.username);
+    let hasS1 = false;
+    let hasS2 = false;
+    const posSet = new Set<string>();
+    const matchedRows: ManifestRecord[] = [];
+
+    for (const m of refManifest) {
+      let hitRow = false;
+      for (const a of parseKeyValAssignments(m.idPpaShift1)) {
+        if (a.id === ppaKeyNorm) {
+          hasS1 = true;
+          hitRow = true;
+          const lbl = formatPosPpaLabel(a.key);
+          if (lbl) posSet.add(lbl);
+        }
+      }
+      for (const a of parseKeyValAssignments(m.idPpaShift2)) {
+        if (a.id === ppaKeyNorm) {
+          hasS2 = true;
+          hitRow = true;
+          const lbl = formatPosPpaLabel(a.key);
+          if (lbl) posSet.add(lbl);
+        }
+      }
+      if (hitRow) matchedRows.push(m);
+    }
+
+    const posLokasi =
+      Array.from(posSet).join(' & ') ||
+      (matchedPpa?.awalOperasional ? formatPosPpaLabel(matchedPpa.awalOperasional) : '') ||
+      'POS JOMPO / PURBALINGGA';
+    const shift = combineShiftLabels(hasS1, hasS2);
+    const polaOperasional = matchedRows[0]?.polaOperasional || defaultPola;
+    const ritCount = refOpsRows.filter((r) =>
+      parseKeyValAssignments(r.idPpa).some((a) => a.id === ppaKeyNorm)
+    ).length;
+
     return {
       tanggal: today,
-      roleAwal,
-      ringkasanLabel: 'PPA',
+      roleAwal: 'PPA',
+      ringkasanLabel: matchedRows.length > 0 ? `PPA - ${posLokasi}` : 'PPA',
       noLambung: '',
-      shift: '-',
+      shift,
       namaPramudi: '',
-      polaOperasional: defaultPola,
-      posLokasi: 'POS JOMPO / PURBALINGGA',
+      polaOperasional,
+      posLokasi,
+      jumlahRit: ritCount,
       jumlahRitKasir: 0,
+      jadwalTerdeteksi: matchedRows.length > 0,
     };
   }
 
-  if (roleAwal === 'KASIR') {
+  if (roleBase === 'KASIR') {
+    const matchedKsr = matchPetugasMaster(user, masterKasir);
+    const ksrKeyNorm = matchedKsr ? normText(matchedKsr.id) : normText(user.nama || user.username);
+    let hasS1 = false;
+    let hasS2 = false;
+    const termSet = new Set<string>();
+    const matchedRows: ManifestRecord[] = [];
+
+    for (const m of refManifest) {
+      let hitRow = false;
+      for (const a of parseKeyValAssignments(m.idKasirShift1)) {
+        if (a.id === ksrKeyNorm) {
+          hasS1 = true;
+          hitRow = true;
+          const lbl = formatTerminalLabel(a.key);
+          if (lbl) termSet.add(lbl);
+        }
+      }
+      for (const a of parseKeyValAssignments(m.idKasirShift2)) {
+        if (a.id === ksrKeyNorm) {
+          hasS2 = true;
+          hitRow = true;
+          const lbl = formatTerminalLabel(a.key);
+          if (lbl) termSet.add(lbl);
+        }
+      }
+      if (hitRow) matchedRows.push(m);
+    }
+
+    const posLokasi =
+      Array.from(termSet).join(' & ') ||
+      (matchedKsr?.awalOperasional ? formatTerminalLabel(matchedKsr.awalOperasional) : '') ||
+      'KASIR';
+    const shift = combineShiftLabels(hasS1, hasS2);
+    const polaOperasional = matchedRows[0]?.polaOperasional || defaultPola;
+    const ritTugasCount = refOpsRows.filter(
+      (r) => normText(r.idKasir) === ksrKeyNorm
+    ).length;
+
     return {
       tanggal: today,
-      roleAwal,
-      ringkasanLabel: 'ADMIN KASIR',
+      roleAwal: 'KASIR',
+      ringkasanLabel:
+        posLokasi !== 'KASIR' ? `ADMIN KASIR - ${posLokasi}` : 'ADMIN KASIR',
       noLambung: '',
-      shift: '-',
+      shift,
       namaPramudi: '',
-      polaOperasional: defaultPola,
-      posLokasi: 'KASIR',
-      jumlahRitKasir: refRows.length,
+      polaOperasional,
+      posLokasi,
+      jumlahRit: ritTugasCount || matchedRows.length,
+      jumlahRitKasir: refOpsRows.length || refManifest.length,
+      jadwalTerdeteksi: matchedRows.length > 0,
     };
   }
 
   return {
     tanggal: today,
-    roleAwal,
-    ringkasanLabel: roleAwal || '-',
+    roleAwal: roleBase,
+    ringkasanLabel: roleBase || '-',
     noLambung: '',
     shift: '-',
     namaPramudi: '',
     polaOperasional: defaultPola,
     posLokasi: '-',
+    jumlahRit: 0,
     jumlahRitKasir: 0,
+    jadwalTerdeteksi: false,
+  };
+}
+
+function buildPenugasanInfo(
+  user: UserLoginRecord,
+  dataOperasional: OperasionalMap,
+  dataManifest: ManifestRecord[],
+  masterPramudi: MasterPramudiItem[],
+  masterPramujasa: MasterPramujasaItem[],
+  masterPetugasTimer: MasterPetugasItem[],
+  masterPetugasPpa: MasterPetugasItem[],
+  masterKasir: MasterPetugasItem[]
+): PenugasanInfo {
+  const today = tglHariIni();
+  const todayCompact = today.replace(/-/g, '');
+  const roleBase = normalRoleLogin(user.role);
+
+  const allOpsRows = Object.values(dataOperasional || {});
+  const todayOpsRows = allOpsRows.filter(
+    (r) =>
+      String(r.idPerjalanan || '').toUpperCase().endsWith(todayCompact) ||
+      normTanggalOperasional(r.tanggalOperasional) === today
+  );
+  const refOpsRows = todayOpsRows.length > 0 ? todayOpsRows : allOpsRows;
+
+  const todayManifest = (dataManifest || []).filter(
+    (m) =>
+      normTanggalOperasional(m.tanggalOperasional) === today ||
+      String(m.idManifest || '').toUpperCase().includes(todayCompact)
+  );
+  const activeTodayManifest = todayManifest.filter(
+    (m) => !m.statusOperasional || ['AKTIF', 'ACTIVE'].includes(normText(m.statusOperasional))
+  );
+  const refManifest =
+    activeTodayManifest.length > 0
+      ? activeTodayManifest
+      : todayManifest.length > 0
+      ? todayManifest
+      : dataManifest || [];
+
+  if (refManifest.length > 0) {
+    return buildPenugasanInfoFromManifest(
+      user,
+      refManifest,
+      refOpsRows,
+      masterPramudi,
+      masterPramujasa,
+      masterPetugasTimer,
+      masterPetugasPpa,
+      masterKasir
+    );
+  }
+
+  const refRows = refOpsRows;
+  const defaultPola =
+    refRows.find((r) => r.polaOperasional)?.polaOperasional || 'REGULER';
+
+  if (roleBase === 'PPT') {
+    const matchedPj = matchPetugasMaster(user, masterPramujasa);
+    const pptKeyNorm = matchedPj ? normText(matchedPj.id) : normText(user.nama || user.username);
+
+    const pptBpRows: OperasionalRecord[] = refRows.filter(
+      (r) => normText(r.idPptBulupitu) === pptKeyNorm
+    );
+    const pptBkRows: OperasionalRecord[] = refRows.filter(
+      (r) => normText(r.idPptBukateja) === pptKeyNorm
+    );
+
+    if (pptBpRows.length > 0 || pptBkRows.length > 0) {
+      const seen = new Set<string>();
+      const pptRows: OperasionalRecord[] = [];
+      for (const r of [...pptBpRows, ...pptBkRows]) {
+        const key = String(r.idPerjalanan || '').toUpperCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          pptRows.push(r);
+        }
+      }
+      const terminals: string[] = [];
+      if (pptBpRows.length > 0) terminals.push('TERMINAL BULUPITU');
+      if (pptBkRows.length > 0) terminals.push('TERMINAL BUKATEJA');
+      const posLokasi = terminals.join(' & ');
+      const shift = inferShiftFromRit(pptRows.map((r) => r.rit || ''));
+      const polaOperasional = pptRows[0]?.polaOperasional || defaultPola;
+
+      return {
+        tanggal: today,
+        roleAwal: 'PPT',
+        ringkasanLabel: `PPT - ${posLokasi}`,
+        noLambung: '',
+        shift,
+        namaPramudi: '',
+        polaOperasional,
+        posLokasi,
+        jumlahRit: 0,
+        jumlahRitKasir: 0,
+        jadwalTerdeteksi: true,
+      };
+    }
+
+    return {
+      tanggal: today,
+      roleAwal: 'PPT',
+      ringkasanLabel: 'PPT (PETUGAS PENJUAL TIKET)',
+      noLambung: '',
+      shift: '-',
+      namaPramudi: '',
+      polaOperasional: defaultPola,
+      posLokasi: matchedPj?.awalOperasional || 'HALTE (NON-ARMADA)',
+      jumlahRit: 0,
+      jumlahRitKasir: 0,
+      jadwalTerdeteksi: false,
+    };
+  }
+
+  if (roleBase === 'PRAMUJASA') {
+    const matchedPj = matchPetugasMaster(user, masterPramujasa);
+    const pjKeyNorm = matchedPj ? normText(matchedPj.id) : normText(user.nama || user.username);
+
+    const pjRows: OperasionalRecord[] = refRows.filter(
+      (r) => normText(r.idPramujasa) === pjKeyNorm
+    );
+
+    if (pjRows.length > 0) {
+      const busList = Array.from(
+        new Set(pjRows.map((r) => String(r.idArmada || '').trim()).filter(Boolean))
+      );
+      const noLambung = busList.join(' / ') || '-';
+      const shift = inferShiftFromRit(pjRows.map((r) => r.rit || ''));
+      const polaOperasional = pjRows[0]?.polaOperasional || defaultPola;
+      const pramudiNames = Array.from(
+        new Set(
+          pjRows
+            .map((r) => {
+              const pid = r.idPramudi || '';
+              if (!pid) return '';
+              const matchedPr = masterPramudi.find(
+                (p) => normText(p.id) === normText(pid)
+              );
+              return matchedPr?.nama || pid;
+            })
+            .filter(Boolean)
+        )
+      );
+      const namaPramudi = pramudiNames.join(' / ') || '-';
+
+      return {
+        tanggal: today,
+        roleAwal: 'PRAMUJASA',
+        ringkasanLabel: noLambung !== '-' ? `PRAMUJASA ${noLambung}` : 'PRAMUJASA',
+        noLambung,
+        shift,
+        namaPramudi,
+        polaOperasional,
+        posLokasi: '-',
+        jumlahRit: 0,
+        jumlahRitKasir: 0,
+        jadwalTerdeteksi: true,
+      };
+    }
+
+    const pptBpRows: OperasionalRecord[] = refRows.filter(
+      (r) => normText(r.idPptBulupitu) === pjKeyNorm
+    );
+    const pptBkRows: OperasionalRecord[] = refRows.filter(
+      (r) => normText(r.idPptBukateja) === pjKeyNorm
+    );
+
+    if (pptBpRows.length > 0 || pptBkRows.length > 0) {
+      const seen = new Set<string>();
+      const pptRows: OperasionalRecord[] = [];
+      for (const r of [...pptBpRows, ...pptBkRows]) {
+        const key = String(r.idPerjalanan || '').toUpperCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          pptRows.push(r);
+        }
+      }
+      const terminals: string[] = [];
+      if (pptBpRows.length > 0) terminals.push('TERMINAL BULUPITU');
+      if (pptBkRows.length > 0) terminals.push('TERMINAL BUKATEJA');
+      const posLokasi = terminals.join(' & ');
+      const shift = inferShiftFromRit(pptRows.map((r) => r.rit || ''));
+      const polaOperasional = pptRows[0]?.polaOperasional || defaultPola;
+
+      return {
+        tanggal: today,
+        roleAwal: 'PPT',
+        ringkasanLabel: `PPT - ${posLokasi}`,
+        noLambung: '',
+        shift,
+        namaPramudi: '',
+        polaOperasional,
+        posLokasi,
+        jumlahRit: 0,
+        jumlahRitKasir: 0,
+        jadwalTerdeteksi: true,
+      };
+    }
+
+    return {
+      tanggal: today,
+      roleAwal: 'PRAMUJASA',
+      ringkasanLabel: 'PRAMUJASA',
+      noLambung: '-',
+      shift: '-',
+      namaPramudi: '-',
+      polaOperasional: defaultPola,
+      posLokasi: '-',
+      jumlahRit: 0,
+      jumlahRitKasir: 0,
+      jadwalTerdeteksi: false,
+    };
+  }
+
+  if (roleBase === 'TIMER') {
+    const matchedTm = matchPetugasMaster(user, masterPetugasTimer);
+    const tmKeyNorm = matchedTm ? normText(matchedTm.id) : normText(user.nama || user.username);
+    const tmRows = refRows.filter((r) => normText(r.idTimer) === tmKeyNorm);
+    const terminalList = Array.from(
+      new Set(
+        tmRows
+          .map((r) => getTerminalAwalFromMasterRit(r.idArmada || '', r.rit || ''))
+          .filter(Boolean)
+      )
+    );
+    const posLokasi =
+      terminalList.join(' & ') ||
+      matchedTm?.awalOperasional ||
+      'TERMINAL (BP / BK)';
+    const shift = tmRows.length > 0 ? inferShiftFromRit(tmRows.map((r) => r.rit || '')) : '-';
+    const polaOperasional = tmRows[0]?.polaOperasional || defaultPola;
+
+    return {
+      tanggal: today,
+      roleAwal: 'TIMER',
+      ringkasanLabel:
+        tmRows.length > 0 ? `TIMER - ${posLokasi}` : `TIMER - ${polaOperasional}`,
+      noLambung: '',
+      shift,
+      namaPramudi: '',
+      polaOperasional,
+      posLokasi,
+      jumlahRit: tmRows.length,
+      jumlahRitKasir: 0,
+      jadwalTerdeteksi: tmRows.length > 0,
+    };
+  }
+
+  if (roleBase === 'PPA') {
+    const matchedPpa = matchPetugasMaster(user, masterPetugasPpa);
+    const ppaKeyNorm = matchedPpa ? normText(matchedPpa.id) : normText(user.nama || user.username);
+    const matchedRows: OperasionalRecord[] = [];
+    const posSet = new Set<string>();
+
+    for (const r of refRows) {
+      const assignments = parseKeyValAssignments(r.idPpa);
+      const hits = assignments.filter((a) => a.id === ppaKeyNorm);
+      if (hits.length > 0) {
+        matchedRows.push(r);
+        for (const h of hits) {
+          const lbl = formatPosPpaLabel(h.key);
+          if (lbl) posSet.add(lbl);
+        }
+      }
+    }
+
+    const posLokasi =
+      Array.from(posSet).join(' & ') ||
+      (matchedPpa?.awalOperasional ? formatPosPpaLabel(matchedPpa.awalOperasional) : '') ||
+      'POS JOMPO / PURBALINGGA';
+    const shift =
+      matchedRows.length > 0 ? inferShiftFromRit(matchedRows.map((r) => r.rit || '')) : '-';
+    const polaOperasional = matchedRows[0]?.polaOperasional || defaultPola;
+
+    return {
+      tanggal: today,
+      roleAwal: 'PPA',
+      ringkasanLabel: matchedRows.length > 0 ? `PPA - ${posLokasi}` : 'PPA',
+      noLambung: '',
+      shift,
+      namaPramudi: '',
+      polaOperasional,
+      posLokasi,
+      jumlahRit: matchedRows.length,
+      jumlahRitKasir: 0,
+      jadwalTerdeteksi: matchedRows.length > 0,
+    };
+  }
+
+  if (roleBase === 'KASIR') {
+    const matchedKsr = matchPetugasMaster(user, masterKasir);
+    const ksrKeyNorm = matchedKsr ? normText(matchedKsr.id) : normText(user.nama || user.username);
+    const ksrRows = refRows.filter((r) => normText(r.idKasir) === ksrKeyNorm);
+    const posLokasi = matchedKsr?.awalOperasional
+      ? `TERMINAL ${normText(matchedKsr.awalOperasional)}`
+      : 'KASIR';
+    const shift =
+      ksrRows.length > 0 ? inferShiftFromRit(ksrRows.map((r) => r.rit || '')) : '-';
+    const polaOperasional = ksrRows[0]?.polaOperasional || defaultPola;
+
+    return {
+      tanggal: today,
+      roleAwal: 'KASIR',
+      ringkasanLabel: matchedKsr?.awalOperasional
+        ? `ADMIN KASIR - ${normText(matchedKsr.awalOperasional)}`
+        : 'ADMIN KASIR',
+      noLambung: '',
+      shift,
+      namaPramudi: '',
+      polaOperasional,
+      posLokasi,
+      jumlahRit: ksrRows.length,
+      jumlahRitKasir: refRows.length,
+      jadwalTerdeteksi: ksrRows.length > 0,
+    };
+  }
+
+  return {
+    tanggal: today,
+    roleAwal: roleBase,
+    ringkasanLabel: roleBase || '-',
+    noLambung: '',
+    shift: '-',
+    namaPramudi: '',
+    polaOperasional: defaultPola,
+    posLokasi: '-',
+    jumlahRit: 0,
+    jumlahRitKasir: 0,
+    jadwalTerdeteksi: false,
   };
 }
 
@@ -187,13 +943,19 @@ export function LoginScreen({
   usersLoaded,
   usersError,
   onReloadUsers,
+  onReloadOperasional,
+  onReloadManifest,
   onLoginSuccess,
   showToast,
   theme = 'night',
   onToggleTheme,
   dataOperasional = {},
+  dataManifest = [],
   masterPramudi = [],
   masterPramujasa = [],
+  masterPetugasTimer = [],
+  masterPetugasPpa = [],
+  masterKasir = [],
 }: LoginScreenProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -234,7 +996,7 @@ export function LoginScreen({
           return { error: `Akun ${row.nama || row.username} berstatus ${statusStr} (tidak aktif).` };
         }
         const roleNorm = normalRoleLogin(row.role);
-        if (!['TIMER', 'PPA', 'PRAMUJASA', 'KASIR'].includes(roleNorm)) {
+        if (!['TIMER', 'PPA', 'PRAMUJASA', 'KASIR', 'PPT'].includes(roleNorm)) {
           return {
             error: row.role
               ? `Role "${row.role}" pada akun ${row.nama || row.username} belum tersedia di aplikasi.`
@@ -258,11 +1020,21 @@ export function LoginScreen({
     }
 
     setSubmitting(true);
-    setStatusMsg({ text: 'Memverifikasi akun ke Master Login (USER_LOGIN)...', tone: 'info' });
-    const freshList = await onReloadUsers();
+    setStatusMsg({ text: 'Memverifikasi akun & jadwal DATA_MANIFEST...', tone: 'info' });
+    const [freshList, freshOperasional, freshManifest] = await Promise.all([
+      onReloadUsers(),
+      onReloadOperasional ? onReloadOperasional() : Promise.resolve(dataOperasional),
+      onReloadManifest ? onReloadManifest() : Promise.resolve(dataManifest),
+    ]);
     setSubmitting(false);
 
     const daftar = freshList.length > 0 ? freshList : users;
+    const opsMap =
+      freshOperasional && Object.keys(freshOperasional).length > 0
+        ? freshOperasional
+        : dataOperasional;
+    const manifestList =
+      freshManifest && freshManifest.length > 0 ? freshManifest : dataManifest;
 
     if (!daftar.length) {
       const errText = 'Gagal terhubung ke database USER_LOGIN. Periksa koneksi internet.';
@@ -275,9 +1047,13 @@ export function LoginScreen({
     if (hasil.user) {
       const info = buildPenugasanInfo(
         hasil.user,
-        dataOperasional,
+        opsMap,
+        manifestList,
         masterPramudi,
-        masterPramujasa
+        masterPramujasa,
+        masterPetugasTimer,
+        masterPetugasPpa,
+        masterKasir
       );
       setPendingUser(hasil.user);
       setPenugasanInfo(info);
@@ -303,7 +1079,7 @@ export function LoginScreen({
     if (!penugasanInfo) return;
     const isAllowed = (ALLOWED_ROLE_CHANGE as readonly string[]).includes(penugasanInfo.roleAwal);
     if (!isAllowed) {
-      showToast('Perubahan role hanya berlaku untuk Pramujasa, Timer, dan PPA.', 'warn');
+      showToast('Perubahan role hanya berlaku untuk Pramujasa, Timer, PPA, dan PPT.', 'warn');
       return;
     }
     setOverrideOpen((prev) => !prev);
@@ -321,7 +1097,7 @@ export function LoginScreen({
 
     if (overrideOpen) {
       if (!(ALLOWED_ROLE_CHANGE as readonly string[]).includes(penugasanInfo.roleAwal)) {
-        showToast('Perubahan role hanya berlaku untuk Pramujasa, Timer, dan PPA.', 'warn');
+        showToast('Perubahan role hanya berlaku untuk Pramujasa, Timer, PPA, dan PPT.', 'warn');
         return;
       }
       const alasanText = alasanPerubahan.trim();
@@ -361,6 +1137,15 @@ export function LoginScreen({
     }
 
     const chosenRole = toRoleType(roleAktif);
+    void kirimAbsensiServer({
+      action: 'saveAbsensi',
+      tanggal: penugasanInfo.tanggal,
+      nama: pendingUser.nama || pendingUser.username,
+      username: pendingUser.username,
+      role: roleAktif,
+      jamMasuk,
+      status: 'HADIR',
+    });
     setPendingUser(null);
     setPenugasanInfo(null);
     onLoginSuccess(pendingUser, chosenRole);
@@ -591,17 +1376,20 @@ export function LoginScreen({
               {penugasanInfo.roleAwal === 'TIMER' && (
                 <>
                   <div>
+                    • <b>Terminal / Shift:</b> {penugasanInfo.posLokasi} ({penugasanInfo.shift})
+                  </div>
+                  <div>
                     • <b>Pola Operasional:</b> {penugasanInfo.polaOperasional}
                   </div>
                   <div>
-                    • <b>Lokasi / Tanggal:</b> {penugasanInfo.posLokasi} · {penugasanInfo.tanggal}
+                    • <b>Tanggal:</b> {penugasanInfo.tanggal}
                   </div>
                 </>
               )}
               {penugasanInfo.roleAwal === 'PPA' && (
                 <>
                   <div>
-                    • <b>Pos Pantau:</b> {penugasanInfo.posLokasi}
+                    • <b>Pos Pantau:</b> {penugasanInfo.posLokasi} ({penugasanInfo.shift})
                   </div>
                   <div>
                     • <b>Pola Operasional:</b> {penugasanInfo.polaOperasional}
@@ -611,13 +1399,34 @@ export function LoginScreen({
               {penugasanInfo.roleAwal === 'KASIR' && (
                 <>
                   <div>
-                    • <b>Auto-fill Pramujasa:</b> Aktif via ID_PERJALANAN (
-                    {penugasanInfo.jumlahRitKasir} rit termuat)
+                    • <b>Terminal / Shift:</b> {penugasanInfo.posLokasi} ({penugasanInfo.shift})
                   </div>
                   <div>
                     • <b>Pola Operasional:</b> {penugasanInfo.polaOperasional}
                   </div>
                 </>
+              )}
+              {penugasanInfo.roleAwal === 'PPT' && (
+                <>
+                  <div>
+                    • <b>Penugasan Halte:</b> {penugasanInfo.posLokasi} ({penugasanInfo.shift})
+                  </div>
+                  <div>
+                    • <b>Tugas:</b> Penjualan Tiket di Halte (Non-Armada)
+                  </div>
+                  <div>
+                    • <b>Pola Operasional:</b> {penugasanInfo.polaOperasional}
+                  </div>
+                  <div>
+                    • <b>Tanggal:</b> {penugasanInfo.tanggal}
+                  </div>
+                </>
+              )}
+              {!penugasanInfo.jadwalTerdeteksi && (
+                <div className="mt-1 text-[11px] font-bold">
+                  • <b>Info DATA_MANIFEST:</b> Belum ada jadwal tugas pada tanggal{' '}
+                  {penugasanInfo.tanggal}
+                </div>
               )}
             </div>
 
@@ -708,10 +1517,14 @@ export function LoginScreen({
             )}
 
             <div className="grid grid-cols-[1.05fr_0.95fr_1fr] gap-1.5 items-stretch">
-              <div className="!bg-white border-[1.5px] border-slate-700 rounded-[9px] px-1.5 py-1 text-left">
+              <div
+                style={{ backgroundColor: '#ffffff', color: '#000000', colorScheme: 'light' }}
+                className="!bg-white border-[1.5px] border-slate-700 rounded-[9px] px-1.5 py-1 text-left"
+              >
                 <label
                   htmlFor="cf-jam-masuk"
-                  className="block text-[10px] font-bold text-black"
+                  style={{ color: '#000000' }}
+                  className="block text-[10px] font-bold !text-black"
                 >
                   Jam Masuk
                 </label>
@@ -721,7 +1534,7 @@ export function LoginScreen({
                   value={jamMasuk}
                   onChange={(e) => setJamMasuk(e.target.value)}
                   style={{ color: '#000000', backgroundColor: '#ffffff', colorScheme: 'light' }}
-                  className="w-full border-0 p-0 text-[13px] font-extrabold text-black bg-white focus:outline-none"
+                  className="w-full border-0 p-0 text-[13px] font-extrabold !text-black !bg-white focus:outline-none [&::-webkit-datetime-edit]:!text-black [&::-webkit-datetime-edit-fields-wrapper]:!text-black [&::-webkit-datetime-edit-text]:!text-black [&::-webkit-datetime-edit-hour-field]:!text-black [&::-webkit-datetime-edit-minute-field]:!text-black"
                 />
               </div>
 
@@ -740,7 +1553,7 @@ export function LoginScreen({
                 title={
                   canChangeRole
                     ? 'Ubah Role / Shift dan isi Form Tukar'
-                    : 'Perubahan role hanya untuk Pramujasa, Timer, dan PPA'
+                    : 'Perubahan role hanya untuk Pramujasa, Timer, PPA, dan PPT'
                 }
                 className="!bg-white hover:!bg-white disabled:opacity-50 disabled:cursor-not-allowed border-[1.5px] border-slate-700 rounded-[9px] px-1.5 py-1.5 text-[11.5px] font-extrabold text-black cursor-pointer leading-tight"
               >

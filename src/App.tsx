@@ -4,12 +4,15 @@ import { KasirScreen } from './components/KasirScreen';
 import { LoginScreen } from './components/LoginScreen';
 import { LostFoundScreen } from './components/LostFoundScreen';
 import { PpaScreen } from './components/PpaScreen';
+import { PptScreen } from './components/PptScreen';
 import { PramujasaScreen } from './components/PramujasaScreen';
 import { OfflineIndicator } from './components/PwaHelpers';
 import { TimerScreen } from './components/TimerScreen';
 import {
+  ManifestRecord,
   MasterHalteItem,
   MasterJadwalMap,
+  MasterPetugasItem,
   MasterPosItem,
   MasterPramudiItem,
   MasterPramujasaItem,
@@ -21,9 +24,13 @@ import {
   UserLoginRecord,
 } from './types/anteng';
 import {
+  fetchDataManifest,
   fetchDataOperasional,
   fetchMasterData,
   fetchMasterHalte,
+  fetchMasterKasir,
+  fetchMasterPetugasPpa,
+  fetchMasterPetugasTimer,
   fetchMasterPos,
   fetchMasterPramudi,
   fetchMasterPramujasa,
@@ -113,7 +120,11 @@ export default function App() {
   const [masterPramujasa, setMasterPramujasa] = useState<MasterPramujasaItem[]>([]);
   const [masterHalte, setMasterHalte] = useState<MasterHalteItem[]>([]);
   const [masterPos, setMasterPos] = useState<MasterPosItem[]>([]);
+  const [masterPetugasTimer, setMasterPetugasTimer] = useState<MasterPetugasItem[]>([]);
+  const [masterPetugasPpa, setMasterPetugasPpa] = useState<MasterPetugasItem[]>([]);
+  const [masterKasir, setMasterKasir] = useState<MasterPetugasItem[]>([]);
   const [dataOperasional, setDataOperasional] = useState<OperasionalMap>({});
+  const [dataManifest, setDataManifest] = useState<ManifestRecord[]>([]);
 
   const [globalLoading, setGlobalLoading] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: ToastType } | null>(null);
@@ -168,15 +179,29 @@ export default function App() {
   }, []);
 
   const loadMaster = useCallback(async () => {
-    const [{ jadwal, rit }, pramudiList, pramujasaList, halteList, posList, operasionalMap] =
-      await Promise.all([
-        fetchMasterData(),
-        fetchMasterPramudi(),
-        fetchMasterPramujasa(),
-        fetchMasterHalte(),
-        fetchMasterPos(),
-        fetchDataOperasional(),
-      ]);
+    const [
+      { jadwal, rit },
+      pramudiList,
+      pramujasaList,
+      halteList,
+      posList,
+      timerList,
+      ppaList,
+      kasirList,
+      operasionalMap,
+      manifestList,
+    ] = await Promise.all([
+      fetchMasterData(),
+      fetchMasterPramudi(),
+      fetchMasterPramujasa(),
+      fetchMasterHalte(),
+      fetchMasterPos(),
+      fetchMasterPetugasTimer(),
+      fetchMasterPetugasPpa(),
+      fetchMasterKasir(),
+      fetchDataOperasional(),
+      fetchDataManifest(),
+    ]);
     if (Object.keys(jadwal).length > 0) {
       setMasterJadwal(jadwal);
     }
@@ -195,9 +220,37 @@ export default function App() {
     if (posList.length > 0) {
       setMasterPos(posList);
     }
+    if (timerList.length > 0) {
+      setMasterPetugasTimer(timerList);
+    }
+    if (ppaList.length > 0) {
+      setMasterPetugasPpa(ppaList);
+    }
+    if (kasirList.length > 0) {
+      setMasterKasir(kasirList);
+    }
     if (Object.keys(operasionalMap).length > 0) {
       setDataOperasional(operasionalMap);
     }
+    if (manifestList.length > 0) {
+      setDataManifest(manifestList);
+    }
+  }, []);
+
+  const reloadOperasional = useCallback(async (): Promise<OperasionalMap> => {
+    const map = await fetchDataOperasional();
+    if (Object.keys(map).length > 0) {
+      setDataOperasional(map);
+    }
+    return map;
+  }, []);
+
+  const reloadManifest = useCallback(async (): Promise<ManifestRecord[]> => {
+    const list = await fetchDataManifest();
+    if (list.length > 0) {
+      setDataManifest(list);
+    }
+    return list;
   }, []);
 
   useEffect(() => {
@@ -225,6 +278,10 @@ export default function App() {
     } else if (roleNorm === 'KASIR') {
       setAsalLost('s6');
       setScreen('s6');
+      showToast(`Selamat bekerja, ${nama}!`, 'ok');
+    } else if (roleNorm === 'PPT') {
+      setAsalLost('s7');
+      setScreen('s7');
       showToast(`Selamat bekerja, ${nama}!`, 'ok');
     } else {
       showToast(`Role ${roleSelected} belum tersedia di aplikasi.`, 'warn');
@@ -288,13 +345,19 @@ export default function App() {
           usersLoaded={usersLoaded}
           usersError={usersError}
           onReloadUsers={loadUsers}
+          onReloadOperasional={reloadOperasional}
+          onReloadManifest={reloadManifest}
           onLoginSuccess={handleLoginSuccess}
           showToast={showToast}
           theme={theme}
           onToggleTheme={toggleTheme}
           dataOperasional={dataOperasional}
+          dataManifest={dataManifest}
           masterPramudi={masterPramudi}
           masterPramujasa={masterPramujasa}
+          masterPetugasTimer={masterPetugasTimer}
+          masterPetugasPpa={masterPetugasPpa}
+          masterKasir={masterKasir}
         />
       )}
 
@@ -355,6 +418,20 @@ export default function App() {
           onBackToLogin={backToLogin}
           onOpenLostFound={() => openLostFound('s6')}
           showToast={showToast}
+        />
+      )}
+
+      {screen === 's7' && (
+        <PptScreen
+          petugasNama={petugasNama}
+          masterRit={masterRit}
+          masterPramudi={masterPramudi}
+          masterHalte={masterHalte}
+          dataOperasional={dataOperasional}
+          onBackToLogin={backToLogin}
+          onOpenLostFound={() => openLostFound('s7')}
+          showToast={showToast}
+          setGlobalLoading={setGlobalLoading}
         />
       )}
 

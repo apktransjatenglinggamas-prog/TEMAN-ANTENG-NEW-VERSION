@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pusat Unduh Format Database Excel (.xlsx) — TEMAN ANTENG</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 24px 16px 48px;
+    }
+    .container { max-width: 960px; margin: 0 auto; }
+    .hero {
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      color: #ffffff;
+      border-radius: 20px;
+      padding: 24px 28px;
+      margin-bottom: 22px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+    }
+    .hero h1 { margin: 0 0 8px; font-size: 22px; font-weight: 800; }
+    .hero p { margin: 0; font-size: 14px; color: #cbd5e1; line-height: 1.5; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+    .tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .t-ppt { background: #ccfbf1; color: #115e59; }
+    .t-pram { background: #d1fae5; color: #065f46; }
+    .t-ppa { background: #dbeafe; color: #1e40af; }
+    .t-timer { background: #fee2e2; color: #991b1b; }
+    .t-kasir { background: #e2e8f0; color: #1e293b; }
+    .t-lf { background: #ede9fe; color: #5b21b6; }
+    .card h2 { margin: 0 0 6px; font-size: 17px; font-weight: 800; }
+    .card p { margin: 0 0 10px; font-size: 13px; color: #475569; line-height: 1.45; }
+    .sheets { margin: 0; padding-left: 16px; font-size: 12px; color: #334155; line-height: 1.55; }
+    .btn {
+      display: block;
+      width: 100%;
+      text-align: center;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 13px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      color: #ffffff;
+      background: #0f766e;
+      transition: opacity 0.15s ease;
+    }
+    .btn:hover { opacity: 0.92; }
+    .btn-pram { background: #047857; }
+    .btn-ppa { background: #1d4ed8; }
+    .btn-timer { background: #dc2626; }
+    .btn-kasir { background: #1e293b; }
+    .btn-lf { background: #6d28d9; }
+    .back-bar { margin-top: 24px; text-align: center; }
+    .back-link {
+      display: inline-block;
+      color: #0f172a;
+      font-weight: 700;
+      font-size: 13px;
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="hero">
+      <h1>Format Database Excel (.xlsx) — TEMAN ANTENG</h1>
+      <p>
+        Semua modul kini menggunakan struktur database Excel seragam lengkap dengan rumus total otomatis,
+        rekapitulasi armada/pos/status, serta sheet <b>STRUKTUR_DATABASE</b> tanpa mengubah isian input aplikasi.
+      </p>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div>
+          <span class="tag t-ppt">Modul PPT</span>
+          <h2>Database PPT (Halte)</h2>
+          <p>Penjualan tiket halte Tunai &amp; Non-Tunai (QRIS, Tapping, SiAnteng).</p>
+          <ul class="sheets">
+            <li><b>DATA_PPT</b> (Header per shift &amp; halte)</li>
+            <li><b>DETAIL_PPT</b> (Rincian per ID_PERJALANAN + rumus)</li>
+            <li><b>REKAP_PER_ARMADA</b> (SUMIF otomatis LB01–LBC01)</li>
+            <li><b>STRUKTUR_DATABASE</b> (Panduan skema kolom)</li>
+          </ul>
+        </div>
+        <a class="btn" href="/Format_Database_PPT.xlsx" download="Format_Database_PPT.xlsx">Unduh Format_Database_PPT.xlsx</a>
+      </div>
+
+      <div class="card">
+        <div>
+          <span class="tag t-pram">Modul Pramujasa</span>
+          <h2>Database Pramujasa</h2>
+          <p>Input penumpang naik (Tunai, Non-Tunai, Manual, PPT), turun &amp; transit per halte.</p>
+          <ul class="sheets">
+            <li><b>DATA_PRAMUJASA</b> (Validasi per rit &amp; armada)</li>
+            <li><b>DETAIL_PRAMUJASA</b> (4 metode &times; 6 kategori + rumus)</li>
+            <li><b>REKAP_PER_ARMADA</b> (SUMIF otomatis LB01–LBC01)</li>
+            <li><b>STRUKTUR_DATABASE</b> (Panduan skema kolom)</li>
+          </ul>
+        </div>
+        <a class="btn btn-pram" href="/Format_Database_Pramujasa.xlsx" download="Format_Database_Pramujasa.xlsx">Unduh Format_Database_Pramujasa.xlsx</a>
+      </div>
+
+      <div class="card">
+        <div>
+          <span class="tag t-ppa">Modul PPA</span>
+          <h2>Database PPA (Pos Pantau)</h2>
+          <p>Validasi kedatangan armada di pos, waktu tempuh, headway, serta pnp All/Naik/Turun.</p>
+          <ul class="sheets">
+            <li><b>DATA_PPA</b> (Log kedatangan + status selisih waktu)</li>
+            <li><b>REKAP_PER_POS</b> (COUNTIF &amp; SUMIF per pos pengawas)</li>
+            <li><b>REKAP_PER_ARMADA</b> (Rekap per armada LB01–LBC01)</li>
+            <li><b>STRUKTUR_DATABASE</b> (Panduan skema kolom)</li>
+          </ul>
+        </div>
+        <a class="btn btn-ppa" href="/Format_Database_PPA.xlsx" download="Format_Database_PPA.xlsx">Unduh Format_Database_PPA.xlsx</a>
+      </div>
+
+      <div class="card">
+        <div>
+          <span class="tag t-timer">Modul Timer</span>
+          <h2>Database Timer (Keberangkatan)</h2>
+          <p>Validasi keberangkatan terminal awal: jadwal vs aktual, deviasi menit, &amp; kendala.</p>
+          <ul class="sheets">
+            <li><b>DATA_TIMER</b> (Log keberangkatan + rumus selisih menit)</li>
+            <li><b>REKAP_PER_ARMADA</b> (COUNTIF &amp; SUMIF per armada)</li>
+            <li><b>STRUKTUR_DATABASE</b> (Panduan skema kolom)</li>
+          </ul>
+        </div>
+        <a class="btn btn-timer" href="/Format_Database_Timer.xlsx" download="Format_Database_Timer.xlsx">Unduh Format_Database_Timer.xlsx</a>
+      </div>
+
+      <div class="card">
+        <div>
+          <span class="tag t-kasir">Modul Kasir</span>
+          <h2>Database Kasir (Setoran &amp; KL1)</h2>
+          <p>Setoran Tunai, Non-Tunai (QRIS, Tap, SiAnteng), Manual, PPT, &amp; referensi Lost &amp; Found.</p>
+          <ul class="sheets">
+            <li><b>DATA_KASIR</b> (Rincian lengkap + rumus setoran IDR)</li>
+            <li><b>REKAP_PER_ARMADA</b> (SUMIF setoran &amp; pnp per armada)</li>
+            <li><b>STRUKTUR_DATABASE</b> (Panduan skema kolom)</li>
+          </ul>
+        </div>
+        <a class="btn btn-kasir" href="/Format_Database_Kasir.xlsx" download="Format_Database_Kasir.xlsx">Unduh Format_Database_Kasir.xlsx</a>
+      </div>
+
+      <div class="card">
+        <div>
+          <span class="tag t-lf">Modul DB_LOSTFOUND</span>
+          <h2>Database DB_LOSTFOUND</h2>
+          <p>Pencatatan barang tertinggal penumpang, lokasi penemuan, foto, &amp; status serah terima.</p>
+          <ul class="sheets">
+            <li><b>DB_LOSTFOUND</b> (Log barang temuan &amp; serah terima pemilik)</li>
+            <li><b>REKAP_STATUS_BARANG</b> (COUNTIF per status barang)</li>
+            <li><b>REKAP_PER_ARMADA</b> (COUNTIFS temuan per armada LB01–LBC01)</li>
+            <li><b>STRUKTUR_DATABASE</b> (Panduan skema kolom)</li>
+          </ul>
+        </div>
+        <a class="btn btn-lf" href="/Format_Database_DB_LOSTFOUND.xlsx" download="Format_Database_DB_LOSTFOUND.xlsx">Unduh Format_Database_DB_LOSTFOUND.xlsx</a>
+      </div>
+    </div>
+
+    <div class="back-bar">
+      <a class="back-link" href="/">← Kembali ke Aplikasi TEMAN ANTENG</a>
+    </div>
+  </div>
+</body>
+</html>
