@@ -27,6 +27,10 @@ export const API_KASIR =
 export const API_PPT = '';
 export const API_ABSENSI =
   'https://script.google.com/macros/s/AKfycbwIwXIr8aDkLZdhwixzH_1HicmZAgOjZTVh3rTPHdbpgwYFRUm2T-uUbgJoTHu3WM5I/exec';
+export const API_TUKER_ROLE =
+  (typeof import.meta !== 'undefined' &&
+    (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_TUKER_ROLE) ||
+  'https://script.google.com/macros/s/AKfycbwcA4Nwh2Gy1LRvK9Pk1njg_aykjJ3oDFKOKd65oA3xKrG0ZFw6jP_qtgTzwpbOySM2_w/exec';
 
 export interface AbsensiPayload {
   action: 'saveAbsensi';
@@ -34,9 +38,122 @@ export interface AbsensiPayload {
   nama: string;
   username: string;
   role: string;
+  shift?: string;
   jamMasuk?: string;
   jamPulang?: string;
   status: string;
+  catatan?: string;
+}
+
+export type PihakPerubahanRole = 'PIHAK_1' | 'PIHAK_2';
+
+export interface PihakRoleInfo {
+  pihak: PihakPerubahanRole;
+  labelPihak: string;
+  nama: string;
+  username: string;
+  role: string;
+  shift?: string;
+  lambung?: string;
+  tanggal?: string;
+  jam?: string;
+}
+
+export interface KolomPanelPihak {
+  key: string;
+  label: string;
+  pihak: PihakPerubahanRole;
+  field: keyof PihakRoleInfo;
+  placeholder?: string;
+}
+
+export interface PerubahanRolePayload {
+  action: 'savePerubahanRole' | 'saveDataTukerRole';
+  sheet?: 'DATA_TUKER_ROLE';
+  tanggalPengajuan: string;
+  pihak1?: PihakRoleInfo;
+  pihak2?: PihakRoleInfo;
+  nama: string;
+  username: string;
+  roleAwal: string;
+  roleBaru: string;
+  shiftAwal?: string;
+  shiftBaru?: string;
+  lambung?: string;
+  jenisPenukaran?: string;
+  alasan?: string;
+  jamMasuk?: string;
+  statusPersetujuan?: string;
+}
+
+export function getLabelPihakRole(pihak: PihakPerubahanRole): string {
+  return pihak === 'PIHAK_1' ? 'Pihak 1 (Pengaju)' : 'Pihak 2 (Pasangan Tukar)';
+}
+
+export const KOLOM_PANEL_PIHAK_1: KolomPanelPihak[] = [
+  { key: 'p1_nama', label: 'Nama Pihak 1', pihak: 'PIHAK_1', field: 'nama', placeholder: 'Nama Pihak 1' },
+  { key: 'p1_role', label: 'Role / Jabatan Asal', pihak: 'PIHAK_1', field: 'role', placeholder: 'Role Pihak 1' },
+  { key: 'p1_shift', label: 'Shift Asal', pihak: 'PIHAK_1', field: 'shift', placeholder: 'SHIFT 1 / SHIFT 2' },
+  { key: 'p1_lambung', label: 'Lambung Asal', pihak: 'PIHAK_1', field: 'lambung', placeholder: 'LB01' },
+  { key: 'p1_tanggal', label: 'Tanggal Asal', pihak: 'PIHAK_1', field: 'tanggal', placeholder: 'YYYY-MM-DD' },
+  { key: 'p1_jam', label: 'Jam Masuk', pihak: 'PIHAK_1', field: 'jam', placeholder: 'HH:MM' },
+];
+
+export const KOLOM_PANEL_PIHAK_2: KolomPanelPihak[] = [
+  { key: 'p2_nama', label: 'Nama Pihak 2', pihak: 'PIHAK_2', field: 'nama', placeholder: 'Nama Pihak 2' },
+  { key: 'p2_role', label: 'Role / Jabatan Pengganti', pihak: 'PIHAK_2', field: 'role', placeholder: 'Role Pihak 2' },
+  { key: 'p2_shift', label: 'Shift Pengganti', pihak: 'PIHAK_2', field: 'shift', placeholder: 'SHIFT 1 / SHIFT 2' },
+  { key: 'p2_lambung', label: 'Lambung Pengganti', pihak: 'PIHAK_2', field: 'lambung', placeholder: 'LB02' },
+  { key: 'p2_tanggal', label: 'Tanggal Pengganti', pihak: 'PIHAK_2', field: 'tanggal', placeholder: 'YYYY-MM-DD' },
+  { key: 'p2_jam', label: 'Jam Pengganti', pihak: 'PIHAK_2', field: 'jam', placeholder: 'HH:MM' },
+];
+
+export function normalisasiPayloadPerubahanRole(
+  raw: Partial<PerubahanRolePayload>
+): PerubahanRolePayload {
+  const tanggalPengajuan = raw.tanggalPengajuan || tglHariIni();
+  const pihak1: PihakRoleInfo = {
+    pihak: 'PIHAK_1',
+    labelPihak: raw.pihak1?.labelPihak || getLabelPihakRole('PIHAK_1'),
+    nama: raw.pihak1?.nama || raw.nama || '',
+    username: raw.pihak1?.username || raw.username || raw.nama || '',
+    role: raw.pihak1?.role || raw.roleAwal || '',
+    shift: raw.pihak1?.shift ?? raw.shiftAwal ?? '',
+    lambung: raw.pihak1?.lambung ?? raw.lambung ?? '',
+    tanggal: raw.pihak1?.tanggal || tanggalPengajuan,
+    jam: raw.pihak1?.jam ?? raw.jamMasuk ?? '',
+  };
+
+  const pihak2: PihakRoleInfo = {
+    pihak: 'PIHAK_2',
+    labelPihak: raw.pihak2?.labelPihak || getLabelPihakRole('PIHAK_2'),
+    nama: raw.pihak2?.nama || '',
+    username: raw.pihak2?.username || raw.pihak2?.nama || '',
+    role: raw.pihak2?.role || raw.roleBaru || '',
+    shift: raw.pihak2?.shift ?? raw.shiftBaru ?? '',
+    lambung: raw.pihak2?.lambung ?? '',
+    tanggal: raw.pihak2?.tanggal || tanggalPengajuan,
+    jam: raw.pihak2?.jam ?? '',
+  };
+
+  return {
+    action: raw.action || 'saveDataTukerRole',
+    sheet: raw.sheet || 'DATA_TUKER_ROLE',
+    tanggalPengajuan,
+    pihak1,
+    pihak2,
+    nama: pihak1.nama,
+    username: pihak1.username,
+    roleAwal: pihak1.role,
+    roleBaru: pihak2.role,
+    shiftAwal: pihak1.shift,
+    shiftBaru: pihak2.shift,
+    lambung: pihak1.lambung || pihak2.lambung,
+    jenisPenukaran: raw.jenisPenukaran,
+    alasan: raw.alasan,
+    jamMasuk: pihak1.jam,
+    statusPersetujuan: raw.statusPersetujuan || 'DIAJUKAN',
+  };
 }
 
 export async function kirimAbsensiServer(payload: AbsensiPayload): Promise<AppsScriptPostResult> {
@@ -44,6 +161,19 @@ export async function kirimAbsensiServer(payload: AbsensiPayload): Promise<AppsS
     return { ok: true };
   }
   return await postAppsScriptJson(API_ABSENSI, payload, 20000);
+}
+
+export async function kirimPerubahanRoleServer(
+  payload: PerubahanRolePayload
+): Promise<AppsScriptPostResult> {
+  const normalized = normalisasiPayloadPerubahanRole(payload);
+  const targetUrl = API_TUKER_ROLE || API_ABSENSI;
+
+  if (!targetUrl) {
+    return { ok: true };
+  }
+
+  return await postAppsScriptJson(targetUrl, normalized, 20000);
 }
 
 export function handleLogoutAbsensi(defaultRole: string, jamPulang: string): void {
@@ -346,7 +476,6 @@ export function tulisStorage<T>(key: string, val: T[]): boolean {
     localStorage.setItem(key, JSON.stringify(arrCopy));
     return true;
   } catch {
-    // Coba pangkas foto data lama (indeks >= 1), pertahankan data terbaru (indeks 0)
     try {
       const stripOlderOnly = arrCopy.map((item, idx) =>
         idx === 0 ? item : stripLfPhotosFromRecord(item)
@@ -354,7 +483,6 @@ export function tulisStorage<T>(key: string, val: T[]): boolean {
       localStorage.setItem(key, JSON.stringify(stripOlderOnly));
       return true;
     } catch {
-      // Fallback: pangkas semua foto Base64 ke MEM_PHOTO_CACHE
       try {
         const strippedAll = arrCopy.map((item) => stripLfPhotosFromRecord(item));
         localStorage.setItem(key, JSON.stringify(strippedAll));
@@ -558,7 +686,7 @@ export function parseGvizJson(txt: string): GvizResponse | null {
   return null;
 }
 
-function getGvizCellText(cell: GvizCell | null | undefined, preserveFormatted = false): string {
+function getGvizCellText(cell: GvizCell | null | undefined, _preserveFormatted = false): string {
   if (!cell || cell.v === null || cell.v === undefined) return '';
   if (cell.f) {
     return String(cell.f).trim();
@@ -622,7 +750,6 @@ export async function fetchUserLoginSheet(): Promise<UserLoginRecord[]> {
   }
 
   let dataStartRow = 0;
-  // Fallback: jika cols[].label kosong karena gviz membaca header sebagai baris pertama
   if (idxUser === -1 && rows.length > 0) {
     const firstCells = rows[0]?.c || [];
     for (let c = 0; c < firstCells.length; c++) {
@@ -713,7 +840,6 @@ export async function fetchMasterData(): Promise<{
   const jadwal: MasterJadwalMap = {};
   const rit: MasterRitMap = {};
 
-  // Pre-seed rit dengan data baku sesuai Sheet MASTER_RIT untuk semua armada & rit
   for (const b of LIST_LB) {
     for (const r of LIST_RIT) {
       const nk = `${b}-${r}`;
@@ -730,7 +856,6 @@ export async function fetchMasterData(): Promise<{
     }
   }
 
-  // 1. Ambil MASTER_RIT langsung dari Google Sheet MASTER_RIT (Sumber Utama & Otoritatif)
   try {
     const urlRit = `https://docs.google.com/spreadsheets/d/${MASTER_SHEET_ID}/gviz/tq?tqx=out:json&sheet=MASTER_RIT&t=${Date.now()}`;
     const resRit = await fetchWithTimeout(urlRit, undefined, 12000);
@@ -738,32 +863,18 @@ export async function fetchMasterData(): Promise<{
       const txtRit = await resRit.text();
       const g = parseGvizJson(txtRit);
       if (g && g.status !== 'error' && g.table?.rows) {
-      const cols = g.table.cols || [];
-      const rows = g.table.rows || [];
-      let idxKor = -1;
-      let idxIdRit = -1;
-      let idxBus = -1;
-      let idxRit = -1;
-      let idxArah = -1;
-      let idxAwal = -1;
-      let idxAkhir = -1;
+        const cols = g.table.cols || [];
+        const rows = g.table.rows || [];
+        let idxKor = -1;
+        let idxIdRit = -1;
+        let idxBus = -1;
+        let idxRit = -1;
+        let idxArah = -1;
+        let idxAwal = -1;
+        let idxAkhir = -1;
 
-      for (let c = 0; c < cols.length; c++) {
-        const lbl = String(cols[c]?.label || cols[c]?.id || '').toUpperCase().trim();
-        if (lbl === 'ID_KORIDOR' || lbl === 'KORIDOR') idxKor = c;
-        else if (lbl === 'ID_RIT') idxIdRit = c;
-        else if (lbl === 'KODE_BUS' || lbl === 'ID_ARMADA') idxBus = c;
-        else if (lbl === 'RIT' || lbl === 'ID_RIT_KE') idxRit = c;
-        else if (lbl === 'ARAH') idxArah = c;
-        else if (lbl === 'TERMINAL_AWAL') idxAwal = c;
-        else if (lbl === 'TERMINAL_AKHIR') idxAkhir = c;
-      }
-
-      let startRow = 0;
-      if (idxIdRit === -1 && rows.length > 0) {
-        const fc = rows[0]?.c || [];
-        for (let c = 0; c < fc.length; c++) {
-          const lbl = getGvizCellText(fc[c]).toUpperCase();
+        for (let c = 0; c < cols.length; c++) {
+          const lbl = String(cols[c]?.label || cols[c]?.id || '').toUpperCase().trim();
           if (lbl === 'ID_KORIDOR' || lbl === 'KORIDOR') idxKor = c;
           else if (lbl === 'ID_RIT') idxIdRit = c;
           else if (lbl === 'KODE_BUS' || lbl === 'ID_ARMADA') idxBus = c;
@@ -772,54 +883,73 @@ export async function fetchMasterData(): Promise<{
           else if (lbl === 'TERMINAL_AWAL') idxAwal = c;
           else if (lbl === 'TERMINAL_AKHIR') idxAkhir = c;
         }
-        if (idxIdRit !== -1 || idxBus !== -1) startRow = 1;
-      }
 
-      if (idxKor === -1) idxKor = 0;
-      if (idxIdRit === -1) idxIdRit = 1;
-      if (idxBus === -1) idxBus = 2;
-      if (idxRit === -1) idxRit = 3;
-      if (idxArah === -1) idxArah = 4;
-      if (idxAwal === -1) idxAwal = 5;
-      if (idxAkhir === -1) idxAkhir = 6;
+        let startRow = 0;
+        if (idxIdRit === -1 && rows.length > 0) {
+          const fc = rows[0]?.c || [];
+          for (let c = 0; c < fc.length; c++) {
+            const lbl = getGvizCellText(fc[c]).toUpperCase();
+            if (lbl === 'ID_KORIDOR' || lbl === 'KORIDOR') idxKor = c;
+            else if (lbl === 'ID_RIT') idxIdRit = c;
+            else if (lbl === 'KODE_BUS' || lbl === 'ID_ARMADA') idxBus = c;
+            else if (lbl === 'RIT' || lbl === 'ID_RIT_KE') idxRit = c;
+            else if (lbl === 'ARAH') idxArah = c;
+            else if (lbl === 'TERMINAL_AWAL') idxAwal = c;
+            else if (lbl === 'TERMINAL_AKHIR') idxAkhir = c;
+          }
+          if (idxIdRit !== -1 || idxBus !== -1) startRow = 1;
+        }
 
-      for (let i = startRow; i < rows.length; i++) {
-        const cells = rows[i]?.c || [];
-        const idRitRaw = getGvizCellText(cells[idxIdRit]);
-        const busRaw = getGvizCellText(cells[idxBus]);
-        const ritRaw = getGvizCellText(cells[idxRit]);
-        const nk = normalKunciJS(idRitRaw || `${busRaw}-${ritRaw}`);
-        if (!nk) continue;
-        const korVal = getGvizCellText(cells[idxKor]).toUpperCase();
-        const arahRaw = getGvizCellText(cells[idxArah]).toUpperCase();
-        const tAwal = getGvizCellText(cells[idxAwal]);
-        let tAkhir = getGvizCellText(cells[idxAkhir]);
-        if (!tAkhir && tAwal) {
-          const upA = tAwal.toUpperCase();
-          if (upA === 'BUKATEJA') tAkhir = 'BULUPITU';
-          else if (upA === 'BULUPITU') tAkhir = 'BUKATEJA';
+        if (idxKor === -1) idxKor = 0;
+        if (idxIdRit === -1) idxIdRit = 1;
+        if (idxBus === -1) idxBus = 2;
+        if (idxRit === -1) idxRit = 3;
+        if (idxArah === -1) idxArah = 4;
+        if (idxAwal === -1) idxAwal = 5;
+        if (idxAkhir === -1) idxAkhir = 6;
+
+        for (let i = startRow; i < rows.length; i++) {
+          const cells = rows[i]?.c || [];
+          const idRitRaw = getGvizCellText(cells[idxIdRit]);
+          const busRaw = getGvizCellText(cells[idxBus]);
+          const ritRaw = getGvizCellText(cells[idxRit]);
+          const nk = normalKunciJS(idRitRaw || `${busRaw}-${ritRaw}`);
+          if (!nk) continue;
+          const korVal = getGvizCellText(cells[idxKor]).toUpperCase();
+          const arahRaw = getGvizCellText(cells[idxArah]).toUpperCase();
+          const tAwal = getGvizCellText(cells[idxAwal]);
+          let tAkhir = getGvizCellText(cells[idxAkhir]);
+          if (!tAkhir && tAwal) {
+            const upA = tAwal.toUpperCase();
+            if (upA === 'BUKATEJA') tAkhir = 'BULUPITU';
+            else if (upA === 'BULUPITU') tAkhir = 'BUKATEJA';
+          }
+          let arahVal = arahRaw;
+          if (!arahVal && tAkhir) {
+            const upAk = tAkhir.toUpperCase();
+            if (upAk.includes('BULUPITU')) arahVal = 'BP';
+            else if (upAk.includes('BUKATEJA')) arahVal = 'BK';
+          }
+          if (!rit[nk]) rit[nk] = { pola: 'REGULER' };
+          if (korVal) rit[nk].koridor = korVal;
+          if (arahVal) rit[nk].arah = arahVal;
+          if (tAwal) rit[nk].terminal = tAwal;
+          if (tAkhir) rit[nk].terminalAkhir = tAkhir;
         }
-        let arahVal = arahRaw;
-        if (!arahVal && tAkhir) {
-          const upAk = tAkhir.toUpperCase();
-          if (upAk.includes('BULUPITU')) arahVal = 'BP';
-          else if (upAk.includes('BUKATEJA')) arahVal = 'BK';
-        }
-        if (!rit[nk]) rit[nk] = { pola: 'REGULER' };
-        if (korVal) rit[nk].koridor = korVal;
-        if (arahVal) rit[nk].arah = arahVal;
-        // Tetapkan Terminal Awal persis sesuai Sheet MASTER_RIT
-        if (tAwal) rit[nk].terminal = tAwal;
-        if (tAkhir) rit[nk].terminalAkhir = tAkhir;
       }
-    }
     }
   } catch {
     // Tetap menggunakan pre-seed baku jika fetch sheet terhambat
   }
 
-  // 2. Ambil MASTER_JADWAL & MASTER_JARAK langsung dari Google Sheet Master_Db (MASTER_SHEET_ID)
-  const sheetNamesJadwal = ['MASTER_JADWAL', 'Master_Jadwal', 'JADWAL', 'MASTER_JARAK', 'JARAK', 'Master_Jarak'];
+  const sheetNamesJadwal = [
+    'MASTER_JADWAL',
+    'Master_Jadwal',
+    'JADWAL',
+    'MASTER_JARAK',
+    'JARAK',
+    'Master_Jarak',
+  ];
   for (const sheetName of sheetNamesJadwal) {
     try {
       const urlJadwal = `https://docs.google.com/spreadsheets/d/${MASTER_SHEET_ID}/gviz/tq?tqx=out:json&sheet=${sheetName}&t=${Date.now()}`;
@@ -910,7 +1040,6 @@ export async function fetchMasterData(): Promise<{
     }
   }
 
-  // 3. Ambil master jadwal dari API_TIMER (Jadwal TimeTable) sebagai pelengkap
   try {
     const j = await getAppsScriptJson<{
       error?: string;
@@ -971,7 +1100,6 @@ export async function fetchMasterData(): Promise<{
     // ignore
   }
 
-  // Pre-seed jadwal fallback baku untuk semua pola & armada/rit jika belum terisi dari sheet
   const daftarPolaJadwal = ['REGULER', 'WEEKEND', 'LIBUR1', 'LIBUR2'];
   for (const pola of daftarPolaJadwal) {
     if (!jadwal[pola]) jadwal[pola] = {};
@@ -1662,7 +1790,6 @@ export function normalizePramRecord(item: PramujasaRecord): {
     };
   }
 
-  // Backward compatibility untuk data lama berbasis dropdown metodeBayar
   const counts: KategoriCounts = {
     umum: Number(item.umum) || 0,
     buruh: Number(item.buruh) || 0,
