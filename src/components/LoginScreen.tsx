@@ -26,6 +26,7 @@ import {
   tglHariIni,
 } from '../utils/anteng';
 import { BrandLogo } from './BrandLogo';
+import { ModuleCornerDecor } from './ModuleHeader';
 
 interface LoginScreenProps {
   users: UserLoginRecord[];
@@ -1304,39 +1305,21 @@ export function LoginScreen({
     : false;
 
   return (
-    <div
-      className={`min-h-screen flex items-center justify-center p-4 transition-colors duration-200 ${
-        isNight ? 'bg-[#060d18]' : 'bg-slate-100'
-      }`}
-    >
-      <div
-        className={`w-full max-w-md rounded-3xl shadow-lg border p-6 sm:p-8 transition-colors duration-200 ${
-          isNight
-            ? 'bg-[#0c1829] border-[#1e3554] text-slate-100'
-            : 'bg-white border-slate-200 text-slate-900'
-        }`}
-      >
+    <div className="relative min-h-screen bg-slate-50 flex items-center justify-center p-4 overflow-x-hidden [color-scheme:light]">
+      <ModuleCornerDecor />
+
+      <div className="relative z-10 w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200 p-6 sm:p-8">
         <div className="flex flex-col items-center text-center mb-6">
-          <BrandLogo
-            className={`w-24 h-24 p-1 border-2 shadow-sm mb-3 ${
-              isNight ? 'border-[#2b4c78] bg-white' : 'border-slate-100 bg-white'
-            }`}
-          />
-          <h1
-            className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${
-              isNight ? 'text-white' : 'text-slate-900'
-            }`}
-          >
+          <div className="w-20 h-20 rounded-full bg-white flex items-center justify-center p-2 shadow-sm border border-slate-100 mb-3">
+            <BrandLogo className="w-full h-full object-contain" />
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
             TEMAN ANTENG
           </h1>
-          <p
-            className={`text-sm font-bold mt-1 ${
-              isNight ? 'text-slate-300' : 'text-slate-600'
-            }`}
-          >
+          <p className="text-sm font-bold mt-1 text-slate-600">
             Teknologi Manajemen Transjateng
           </p>
-          <p className={`text-xs font-medium ${isNight ? 'text-sky-400' : 'text-slate-400'}`}>
+          <p className="text-xs font-semibold text-[#005ea6] mt-0.5">
             BRT Trans Jateng · KOR01
           </p>
 

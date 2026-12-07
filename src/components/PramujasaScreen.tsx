@@ -43,6 +43,9 @@ import {
 } from '../utils/anteng';
 import { BrandLogo } from './BrandLogo';
 import { LogoutModal } from './LogoutModal';
+import { ModuleBottomBar } from './ModuleBottomBar';
+import { ModuleCornerDecor, ModuleHeader } from './ModuleHeader';
+import { PengajuanTukarModal } from './PengajuanTukarModal';
 import { WhatsAppShareBox } from './WhatsAppShareBox';
 
 interface PramujasaScreenProps {
@@ -69,6 +72,7 @@ export function PramujasaScreen({
   setGlobalLoading,
 }: PramujasaScreenProps) {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [showTukarModal, setShowTukarModal] = useState(false);
   const [tanggal, setTanggal] = useState(tglHariIni());
   const [koridor, setKoridor] = useState('KOR01');
   const [lb, setLb] = useState('LB01');
@@ -896,38 +900,17 @@ export function PramujasaScreen({
   );
 
   return (
-    <div className="min-h-screen bg-slate-100 pb-10">
-      <div className="max-w-xl mx-auto bg-white min-h-screen shadow-sm border-x border-slate-200 flex flex-col">
-        {/* Header */}
-        <div className="bg-gradient-to-br from-emerald-500 to-emerald-700 text-white p-5 rounded-b-3xl flex items-center gap-4 relative shadow-sm">
-          <BrandLogo className="w-16 h-16 p-1 border-2 border-white/80" />
-          <div className="pr-10">
-            <h2 className="text-xl font-extrabold leading-tight">Selamat Bekerja {petugasNama}</h2>
-            <p className="text-sm text-white/90 font-medium">
-              Isi jumlah penumpang Tunai, Non-Tunai, Manual &amp; PPT di kolom kategori halte!
-            </p>
-          </div>
-          <div className="absolute top-3 right-3 flex flex-col gap-1">
-            <button
-              type="button"
-              onClick={onBackToLogin}
-              className="w-10 h-10 rounded-full bg-slate-900/90 text-white flex items-center justify-center hover:bg-slate-900 cursor-pointer shadow"
-              aria-label="Kembali ke Menu Utama"
-              title="Kembali ke Menu Utama"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowLogoutModal(true)}
-              className="w-10 h-10 rounded-full bg-red-800 text-white flex items-center justify-center hover:bg-red-900 cursor-pointer shadow text-[10px] font-bold"
-              aria-label="Keluar / Logout"
-              title="Keluar / Logout"
-            >
-              OUT
-            </button>
-          </div>
-        </div>
+    <div className="relative min-h-screen bg-slate-50 pb-28 overflow-x-hidden [color-scheme:light]">
+      <ModuleCornerDecor />
+
+      <div className="relative z-10 max-w-xl mx-auto min-h-screen flex flex-col">
+        {/* Header Biru + Subheader */}
+        <ModuleHeader
+          petugasNama={petugasNama}
+          roleTitle="Petugas Pramujasa"
+          keterangan="Isi jumlah penumpang Tunai, Non-Tunai, Manual & PPT di kolom kategori halte!"
+          onBackToLogin={onBackToLogin}
+        />
 
         {showLogoutModal && (
           <LogoutModal
@@ -943,31 +926,26 @@ export function PramujasaScreen({
           />
         )}
 
-        <div className="p-5 space-y-4">
-          <div className="text-center">
-            <h3 className="text-2xl font-extrabold text-slate-900">{petugasNama}</h3>
-            <p className="text-sm font-bold text-slate-500">Petugas Pramujasa</p>
-          </div>
-
+        <div className="p-4 sm:p-5 space-y-4">
           <div>
-            <label className="block text-xs font-extrabold uppercase text-slate-700 mb-1">
+            <label className="block text-xs font-black uppercase tracking-wider text-slate-800 mb-1.5">
               Tanggal Operasional
             </label>
             <input
               type="date"
               value={tanggal}
               readOnly
-              className="w-full px-3 py-3 rounded-xl border-2 border-slate-400 bg-slate-200 text-slate-700 font-bold text-center text-lg"
+              className="w-full px-3 py-3 rounded-2xl border-2 border-[#005ea6] bg-white text-slate-900 font-black text-center text-xl shadow-xs"
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
             <div>
-              <label className="block text-xs font-extrabold text-slate-700 mb-1">Koridor</label>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">Koridor</label>
               <select
                 value={koridor}
                 onChange={(e) => setKoridor(e.target.value)}
-                className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white"
+                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
               >
                 {LIST_KORIDOR.map((c) => (
                   <option key={c} value={c}>
@@ -977,11 +955,11 @@ export function PramujasaScreen({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-slate-700 mb-1">No. Lambung</label>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">No. Lambung</label>
               <select
                 value={lb}
                 onChange={(e) => setLb(e.target.value)}
-                className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white"
+                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
               >
                 {LIST_LB.map((c) => (
                   <option key={c} value={c}>
@@ -991,11 +969,11 @@ export function PramujasaScreen({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-slate-700 mb-1">Rit Ke</label>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">Rit Ke</label>
               <select
                 value={rit}
                 onChange={(e) => setRit(e.target.value)}
-                className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white"
+                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
               >
                 {LIST_RIT.map((c) => (
                   <option key={c} value={c}>
@@ -1044,14 +1022,14 @@ export function PramujasaScreen({
           )}
 
           <div>
-            <label className="block text-xs font-extrabold text-center text-slate-700 mb-1">
+            <label className="block text-xs font-black text-center text-slate-800 mb-1.5">
               ID_PERJALANAN
             </label>
             <input
               type="text"
               value={idPerjalanan}
               readOnly
-              className="w-full px-3 py-3 rounded-xl border-2 border-emerald-600 bg-emerald-50 font-mono-num font-extrabold text-center text-emerald-950 text-lg"
+              className="w-full px-3 py-3 rounded-2xl border-2 border-[#005ea6] bg-sky-50 font-mono-num font-black text-center text-slate-900 text-base shadow-xs"
             />
             {sudahTersimpan && (
               <div className="mt-2 rounded-xl border-2 border-red-300 bg-red-50 px-3 py-2 text-center text-xs font-extrabold text-red-800">
@@ -1060,20 +1038,20 @@ export function PramujasaScreen({
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             <div>
-              <label className="block text-xs font-extrabold text-slate-700 mb-1">Shift</label>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">Shift</label>
               <select
                 value={shift}
                 onChange={(e) => setShift(e.target.value)}
-                className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white"
+                className="w-full px-3 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 shadow-xs"
               >
                 <option value="SHIFT 1">Shift 1</option>
                 <option value="SHIFT 2">Shift 2</option>
               </select>
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-slate-700 mb-1">
+              <label className="block text-xs font-black text-slate-800 mb-1.5">
                 Jam Tiba Halte
               </label>
               <input
@@ -1083,14 +1061,14 @@ export function PramujasaScreen({
                   setJamTiba(e.target.value);
                   setJamManual(true);
                 }}
-                className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-rose-50 font-mono-num font-bold text-center"
+                className="w-full px-3 py-2.5 rounded-2xl border-2 border-[#005ea6] bg-white font-mono-num font-black text-center text-slate-900 shadow-xs"
               />
             </div>
           </div>
 
           {/* BOX PRAMUDI (OTOMATIS DARI DB_OPERASIONAL -> MASTER_PRAMUDI, READ-ONLY) */}
           <div>
-            <label className="block text-xs font-extrabold text-slate-700 mb-1">
+            <label className="block text-xs font-black text-slate-800 mb-1.5">
               Pramudi{' '}
               <span className="text-[11px] font-semibold text-slate-500">
                 (Otomatis DB_OPERASIONAL → MASTER_PRAMUDI)
@@ -1100,17 +1078,17 @@ export function PramujasaScreen({
               type="text"
               value={pramudiDisplayText}
               readOnly
-              className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-slate-100 font-bold text-center text-slate-900 cursor-not-allowed"
+              className="w-full px-3 py-3 rounded-2xl border-2 border-[#005ea6] bg-slate-50 font-black text-center text-slate-900 shadow-xs cursor-not-allowed"
             />
           </div>
 
           {/* DROPDOWN NAMA HALTE SEARAH (MASTER_HALTE + ACUAN ARAH MASTER_RIT) */}
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-              <label className="text-xs font-extrabold text-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <label className="text-xs font-black text-slate-800">
                 Nama Halte (Searah · {halteSearah.length} halte)
               </label>
-              <span className="text-xs font-extrabold text-emerald-800">
+              <span className="text-xs font-black text-[#005ea6]">
                 Arah: {arahLabel}
               </span>
             </div>
@@ -1122,7 +1100,7 @@ export function PramujasaScreen({
                   onClick={() => setManualArah('BP')}
                   className={`py-2 px-3 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${
                     manualArah === 'BP'
-                      ? 'bg-emerald-600 text-white border-emerald-700'
+                      ? 'bg-[#005ea6] text-white border-[#005ea6]'
                       : 'bg-white text-slate-700 border-slate-300'
                   }`}
                 >
@@ -1133,7 +1111,7 @@ export function PramujasaScreen({
                   onClick={() => setManualArah('BK')}
                   className={`py-2 px-3 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${
                     manualArah === 'BK'
-                      ? 'bg-emerald-600 text-white border-emerald-700'
+                      ? 'bg-[#005ea6] text-white border-[#005ea6]'
                       : 'bg-white text-slate-700 border-slate-300'
                   }`}
                 >
@@ -1145,7 +1123,7 @@ export function PramujasaScreen({
             <select
               value={selectedHalte?.id || ''}
               onChange={(e) => setSelectedHalteId(e.target.value)}
-              className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white"
+              className="w-full px-3 py-3 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 shadow-xs"
             >
               {halteSearah.map((h, idx) => (
                 <option key={h.id} value={h.id}>
@@ -1816,6 +1794,27 @@ export function PramujasaScreen({
           )}
         </div>
       </div>
+
+      {/* Navigasi Bar Bawah Fixed */}
+      <ModuleBottomBar
+        onOpenLostFound={onOpenLostFound}
+        onSave={() => void handleValidasiKirim()}
+        onOpenTukar={() => setShowTukarModal(true)}
+        onLogout={() => setShowLogoutModal(true)}
+        isSaving={sending}
+        saveLabel="SIMPAN DATABASE"
+      />
+
+      {/* Modal Pengajuan Tukar Role (Persis Kotak Konfirmasi Login) */}
+      <PengajuanTukarModal
+        isOpen={showTukarModal}
+        onClose={() => setShowTukarModal(false)}
+        petugasNama={petugasNama}
+        currentRole="PRAMUJASA"
+        showToast={showToast}
+        dataOperasional={dataOperasional}
+        masterPramudi={masterPramudi}
+      />
     </div>
   );
 }

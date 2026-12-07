@@ -28,6 +28,9 @@ import {
 } from '../utils/anteng';
 import { BrandLogo } from './BrandLogo';
 import { LogoutModal } from './LogoutModal';
+import { ModuleBottomBar } from './ModuleBottomBar';
+import { ModuleCornerDecor, ModuleHeader } from './ModuleHeader';
+import { PengajuanTukarModal } from './PengajuanTukarModal';
 import { WhatsAppShareBox } from './WhatsAppShareBox';
 
 interface PpaScreenProps {
@@ -52,6 +55,7 @@ export function PpaScreen({
   setGlobalLoading,
 }: PpaScreenProps) {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [showTukarModal, setShowTukarModal] = useState(false);
   const [tanggal, setTanggal] = useState(tglHariIni());
   const [pos, setPos] = useState(LIST_POS_PPA[0].value);
   const [koridor, setKoridor] = useState('KOR01');
@@ -634,40 +638,17 @@ export function PpaScreen({
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 pb-10">
-      <div className="max-w-xl mx-auto bg-white min-h-screen shadow-sm border-x border-slate-200 flex flex-col">
-        {/* Header */}
-        <div className="bg-gradient-to-br from-[#0056b3] to-[#003366] text-white p-5 rounded-b-3xl flex items-center gap-4 relative">
-          <BrandLogo className="w-16 h-16 p-1 border-2 border-white/80" />
-          <div className="pr-10">
-            <h2 className="text-xl font-extrabold leading-tight">
-              Selamat Bekerja {petugasNama.toUpperCase()}
-            </h2>
-            <p className="text-sm text-white/90 font-medium">
-              Validasi setelah bus sampai di POS. Jam tiba tidak boleh lebih cepat dari jam berangkat.
-            </p>
-          </div>
-          <div className="absolute top-3 right-3 flex flex-col gap-1">
-            <button
-              type="button"
-              onClick={onBackToLogin}
-              className="w-10 h-10 rounded-full bg-slate-900/90 text-white flex items-center justify-center hover:bg-slate-900 cursor-pointer shadow"
-              aria-label="Kembali ke Menu Utama"
-              title="Kembali ke Menu Utama"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowLogoutModal(true)}
-              className="w-10 h-10 rounded-full bg-red-800 text-white flex items-center justify-center hover:bg-red-900 cursor-pointer shadow text-[10px] font-bold"
-              aria-label="Keluar / Logout"
-              title="Keluar / Logout"
-            >
-              OUT
-            </button>
-          </div>
-        </div>
+    <div className="relative min-h-screen bg-slate-50 pb-28 overflow-x-hidden [color-scheme:light]">
+      <ModuleCornerDecor />
+
+      <div className="relative z-10 max-w-xl mx-auto min-h-screen flex flex-col">
+        {/* Header Biru + Subheader */}
+        <ModuleHeader
+          petugasNama={petugasNama}
+          roleTitle="Petugas Pengawas Angkutan (PPA)"
+          keterangan="Validasi setelah bus sampai di POS. Pastikan jam tiba sesuai keadaan lapangan!"
+          onBackToLogin={onBackToLogin}
+        />
 
         {showLogoutModal && (
           <LogoutModal
@@ -683,32 +664,27 @@ export function PpaScreen({
           />
         )}
 
-        <div className="p-5 space-y-4">
-          <div className="text-center">
-            <h3 className="text-2xl font-extrabold text-slate-900">{petugasNama}</h3>
-            <p className="text-sm font-semibold text-slate-500">Petugas Pengawas Angkutan (PPA)</p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="p-4 sm:p-5 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
             <div>
-              <label className="block text-xs font-extrabold uppercase text-slate-700 mb-1">
+              <label className="block text-xs font-black uppercase tracking-wider text-slate-800 mb-1.5">
                 Tanggal Operasional
               </label>
               <input
                 type="date"
                 value={tanggal}
                 readOnly
-                className="w-full px-3 py-3 rounded-xl border-2 border-slate-400 bg-slate-200 text-slate-700 font-bold text-center"
+                className="w-full px-3 py-3 rounded-2xl border-2 border-[#005ea6] bg-white text-slate-900 font-black text-center text-xl shadow-xs"
               />
             </div>
             <div>
-              <label className="block text-xs font-extrabold uppercase text-slate-700 mb-1">
+              <label className="block text-xs font-black uppercase tracking-wider text-slate-800 mb-1.5">
                 Lokasi POS PPA
               </label>
               <select
                 value={pos}
                 onChange={(e) => setPos(e.target.value)}
-                className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white"
+                className="w-full px-3 py-3 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
               >
                 {posSearah.map((p) => (
                   <option key={p.lokasiPosPpa} value={p.lokasiPosPpa}>
@@ -719,13 +695,13 @@ export function PpaScreen({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
             <div>
-              <label className="block text-xs font-extrabold text-slate-700 mb-1">Koridor</label>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">Koridor</label>
               <select
                 value={koridor}
                 onChange={(e) => setKoridor(e.target.value)}
-                className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white"
+                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
               >
                 {LIST_KORIDOR.map((c) => (
                   <option key={c} value={c}>
@@ -735,11 +711,11 @@ export function PpaScreen({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-slate-700 mb-1">No. Lambung</label>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">No. Lambung</label>
               <select
                 value={lb}
                 onChange={(e) => setLb(e.target.value)}
-                className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white"
+                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
               >
                 {LIST_LB.map((c) => (
                   <option key={c} value={c}>
@@ -749,11 +725,11 @@ export function PpaScreen({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-slate-700 mb-1">Rit Ke</label>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">Rit Ke</label>
               <select
                 value={rit}
                 onChange={(e) => setRit(e.target.value)}
-                className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white"
+                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
               >
                 {LIST_RIT.map((c) => (
                   <option key={c} value={c}>
@@ -802,9 +778,9 @@ export function PpaScreen({
           )}
 
           <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-extrabold text-slate-700">ID_PERJALANAN</label>
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-700">
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-xs font-black text-slate-800">ID_PERJALANAN</label>
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#005ea6]">
                 DB_OPERASIONAL
               </span>
             </div>
@@ -812,7 +788,7 @@ export function PpaScreen({
               type="text"
               value={idPerjalanan}
               readOnly
-              className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-rose-50 font-mono-num font-extrabold text-center text-red-800 text-lg"
+              className="w-full px-3 py-3 rounded-2xl border-2 border-[#005ea6] bg-sky-50 font-mono-num font-black text-center text-slate-900 text-base shadow-xs"
             />
             {existingValidRecord && (
               <div className="mt-2 rounded-xl border-2 border-red-300 bg-red-50 px-3 py-2 text-center text-xs font-extrabold text-red-800">
@@ -822,9 +798,9 @@ export function PpaScreen({
           </div>
 
           <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-extrabold text-slate-700">ARAH (MASTER_RIT)</label>
-              <span className={`inline-flex items-center gap-1 text-xs font-bold ${arahKetemu ? 'text-blue-700' : 'text-red-600'}`}>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-xs font-black text-slate-800">ARAH (MASTER_RIT)</label>
+              <span className={`inline-flex items-center gap-1 text-xs font-bold ${arahKetemu ? 'text-[#005ea6]' : 'text-red-600'}`}>
                 {arahKetemu ? 'MASTER_RIT' : 'BELUM KETEMU'}
               </span>
             </div>
@@ -832,7 +808,7 @@ export function PpaScreen({
               type="text"
               value={arahLabel}
               readOnly
-              className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-rose-50 font-mono-num font-extrabold text-center text-red-800 text-lg"
+              className="w-full px-3 py-3 rounded-2xl border-2 border-[#005ea6] bg-sky-50 font-mono-num font-black text-center text-slate-900 text-base shadow-xs"
             />
             {!arahKetemu && (
               <p className="text-xs mt-1 text-red-600 font-semibold">ARAH tidak ketemu di MASTER_RIT untuk {lb} + {rit}. Cek LB / RIT atau isi MASTER_RIT.</p>
@@ -882,48 +858,48 @@ export function PpaScreen({
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
             <div>
-              <label className="block text-xs font-extrabold text-slate-700 mb-1">All Pnp</label>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">All Pnp</label>
               <input
                 type="number"
                 min={0}
                 value={allPnp}
                 onChange={(e) => setAllPnp(e.target.value)}
-                className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-mono-num font-bold text-center text-lg bg-white"
+                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-mono-num font-black text-center text-slate-900 text-base bg-white shadow-xs"
               />
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-slate-700 mb-1">Pnp Naik</label>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">Pnp Naik</label>
               <input
                 type="number"
                 min={0}
                 value={naikPnp}
                 onChange={(e) => setNaikPnp(e.target.value)}
-                className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-mono-num font-bold text-center text-lg bg-white"
+                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-mono-num font-black text-center text-slate-900 text-base bg-white shadow-xs"
               />
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-slate-700 mb-1">Pnp Turun</label>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">Pnp Turun</label>
               <input
                 type="number"
                 min={0}
                 value={turunPnp}
                 onChange={(e) => setTurunPnp(e.target.value)}
-                className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-mono-num font-bold text-center text-lg bg-white"
+                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-mono-num font-black text-center text-slate-900 text-base bg-white shadow-xs"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-extrabold text-slate-700 mb-1">
+            <label className="block text-xs font-black text-slate-800 mb-1.5">
               Jam Tiba di POS PPA (Manual)
             </label>
             <input
               type="time"
               value={jamTiba}
               onChange={(e) => setJamTiba(e.target.value)}
-              className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-rose-50 font-mono-num font-bold text-center text-lg"
+              className="w-full px-3 py-2.5 rounded-2xl border-2 border-[#005ea6] bg-white font-mono-num font-black text-center text-slate-900 text-base shadow-xs"
             />
           </div>
 
@@ -1081,6 +1057,25 @@ export function PpaScreen({
           )}
         </div>
       </div>
+
+      {/* Navigasi Bar Bawah Fixed */}
+      <ModuleBottomBar
+        onOpenLostFound={onOpenLostFound}
+        onSave={() => void handleSimpan()}
+        onOpenTukar={() => setShowTukarModal(true)}
+        onLogout={() => setShowLogoutModal(true)}
+        isSaving={sending}
+        saveLabel="SIMPAN DATABASE"
+      />
+
+      {/* Modal Pengajuan Tukar Role (Persis Kotak Konfirmasi Login) */}
+      <PengajuanTukarModal
+        isOpen={showTukarModal}
+        onClose={() => setShowTukarModal(false)}
+        petugasNama={petugasNama}
+        currentRole="PPA"
+        showToast={showToast}
+      />
     </div>
   );
 }

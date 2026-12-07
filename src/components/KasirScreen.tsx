@@ -60,6 +60,9 @@ import {
 } from '../utils/anteng';
 import { BrandLogo } from './BrandLogo';
 import { LogoutModal } from './LogoutModal';
+import { ModuleBottomBar } from './ModuleBottomBar';
+import { ModuleCornerDecor, ModuleHeader } from './ModuleHeader';
+import { PengajuanTukarModal } from './PengajuanTukarModal';
 
 const KASIR_DRAFT_KEY = 'anteng_kasir_draft';
 
@@ -761,6 +764,7 @@ export function KasirScreen({
   showToast,
 }: KasirScreenProps) {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [showTukarModal, setShowTukarModal] = useState(false);
   const [tanggal, setTanggal] = useState(tglHariIni());
   const [initialDraft] = useState<Partial<KasirDraft>>(() => readKasirDraft(tglHariIni()));
   const [koridor, setKoridor] = useState(initialDraft.koridor || 'KOR01');
@@ -3677,6 +3681,26 @@ export function KasirScreen({
           </div>
         </div>
       </div>
+
+      {/* Navigasi Bar Bawah Fixed */}
+      <ModuleBottomBar
+        onOpenLostFound={onOpenLostFound}
+        onSave={() => void handleSimpan()}
+        onOpenTukar={() => setShowTukarModal(true)}
+        onLogout={() => setShowLogoutModal(true)}
+        isSaving={sending}
+        saveLabel="SIMPAN DATABASE"
+      />
+
+      {/* Modal Pengajuan Tukar Role (Persis Kotak Konfirmasi Login) */}
+      <PengajuanTukarModal
+        isOpen={showTukarModal}
+        onClose={() => setShowTukarModal(false)}
+        petugasNama={petugasNama}
+        currentRole="KASIR"
+        showToast={showToast}
+        dataOperasional={dataOperasional}
+      />
     </div>
   );
 }
