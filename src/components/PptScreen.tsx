@@ -1767,13 +1767,7 @@ export function PptScreen({
               </>
             )}
 
-            <button
-              type="button"
-              onClick={onOpenLostFound}
-              className="w-full py-3.5 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white font-extrabold text-base flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <PackageSearch className="w-5 h-5" /> BARANG TERTINGGAL
-            </button>
+
           </div>
 
           {/* LIHAT RIWAYAT TRANSAKSI PER ARMADA */}
