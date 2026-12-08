@@ -635,7 +635,7 @@ export function PengajuanTukarModal({
                   <option value="Tukar Shift">Tukar Shift</option>
                   <option value="Tukar Lambung">Tukar Lambung</option>
                   <option value="Tukar Off">Tukar Off</option>
-                  <option value="Penyesuaian Operasional">Penyesuaian Operasional</option>
+                  <option value="Tukar Posisi">Tukar Posisi</option>
                 </select>
               </div>
 

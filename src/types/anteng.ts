@@ -310,11 +310,13 @@ export interface PptRecord {
   tapping: KategoriCounts;
   siAnteng: KategoriCounts;
   nonTunai: KategoriCounts;
+  manual?: KategoriCounts;
   totalTunai: number;
   totalQris: number;
   totalTapping: number;
   totalSiAnteng: number;
   totalNonTunai: number;
+  totalManual?: number;
   totalPenumpang: number;
   keterangan: string;
   petugas: string;

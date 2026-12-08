@@ -757,7 +757,7 @@ export function PramujasaScreen({
           return idUp === 'HT66' || namaUp.includes('BULUPITU');
         }
         return idUp === 'HT24' || namaUp.includes('BUKATEJA');
-      }) || unsentItems[0];
+      }) || unsentItems[unsentItems.length - 1];
     const turunHalteAkhir = halteAkhirItem ? halteAkhirItem.penumpangTurun || 0 : 0;
     const jamTibaAkhir = (halteAkhirItem?.jamTiba || halteAkhirItem?.waktuKirim || jam).replace(':', '.');
 

@@ -24,7 +24,8 @@ export const API_PRAMUJASA =
   'https://script.google.com/macros/s/AKfycbxv1xVI_P8jHa5Kq1IlXm0KhjsB-K1Zb46WmLV03cJ3aHwYzb_OgM5UY7YCjjDzAIf5Vg/exec';
 export const API_KASIR =
   'https://script.google.com/macros/s/AKfycbyAAF8BnF8aJRg-59JozUbaY-uklQDADoHWMYv_D985O2PVvivwM_d4qKPP-rfw4zMLSA/exec';
-export const API_PPT = '';
+export const API_PPT =
+  'https://script.google.com/macros/s/AKfycby2oYiMrwoPufuZS9gqgdWcOBYs-9izqvi9dVMciSlHnU9hrEgJqzbgTTrLhlbBl5p5/exec';
 export const API_ABSENSI =
   'https://script.google.com/macros/s/AKfycbwIwXIr8aDkLZdhwixzH_1HicmZAgOjZTVh3rTPHdbpgwYFRUm2T-uUbgJoTHu3WM5I/exec';
 export const API_TUKER_ROLE =

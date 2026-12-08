@@ -77,6 +77,7 @@ function normPptRecord(d: PptRecord) {
   const qris = catFrom(d.qris);
   const tapping = catFrom(d.tapping);
   const siAnteng = catFrom(d.siAnteng);
+  const manual = catFrom(d.manual);
   const nonTunai = emptyKategoriCounts();
   for (const k of KATEGORI_LIST) {
     const subSum = qris[k.key] + tapping[k.key] + siAnteng[k.key];
@@ -87,21 +88,25 @@ function normPptRecord(d: PptRecord) {
   const totalTapping = sumCounts(tapping);
   const totalSiAnteng = sumCounts(siAnteng);
   const totalNonTunai = sumCounts(nonTunai);
+  const totalManual = sumCounts(manual);
   return {
     tunai,
     qris,
     tapping,
     siAnteng,
+    manual,
     nonTunai,
     totalTunai,
     totalQris,
     totalTapping,
     totalSiAnteng,
     totalNonTunai,
-    totalPenumpang: totalTunai + totalNonTunai,
+    totalManual,
+    totalPenumpang: totalTunai + totalNonTunai + totalManual,
     totalTunaiRp: sumCountsRp(tunai),
     totalNonTunaiRp: sumCountsRp(nonTunai),
-    totalRp: sumCountsRp(tunai) + sumCountsRp(nonTunai),
+    totalManualRp: sumCountsRp(manual),
+    totalRp: sumCountsRp(tunai) + sumCountsRp(nonTunai) + sumCountsRp(manual),
   };
 }
 
@@ -142,6 +147,7 @@ export function PptScreen({
   const [qrisInputs, setQrisInputs] = useState<KategoriCounts>(emptyKategoriCounts);
   const [tappingInputs, setTappingInputs] = useState<KategoriCounts>(emptyKategoriCounts);
   const [siAntengInputs, setSiAntengInputs] = useState<KategoriCounts>(emptyKategoriCounts);
+  const [manualInputs, setManualInputs] = useState<KategoriCounts>(emptyKategoriCounts);
   const [ket, setKet] = useState('');
 
   const [riwayat, setRiwayat] = useState<PptRecord[]>(() =>
@@ -158,8 +164,9 @@ export function PptScreen({
   const [openJenis, setOpenJenis] = useState({
     tunai: true,
     nonTunai: false,
+    manual: false,
   });
-  const toggleJenis = (jenis: 'tunai' | 'nonTunai') =>
+  const toggleJenis = (jenis: 'tunai' | 'nonTunai' | 'manual') =>
     setOpenJenis((prev) => ({ ...prev, [jenis]: !prev[jenis] }));
 
   const idPerjalanan = useMemo(
@@ -295,15 +302,17 @@ export function PptScreen({
     const subTapping = sumCounts(tappingInputs);
     const subSiAnteng = sumCounts(siAntengInputs);
     const subNonTunai = subQris + subTapping + subSiAnteng;
+    const subManual = sumCounts(manualInputs);
     return {
       subTunai,
       subQris,
       subTapping,
       subSiAnteng,
       subNonTunai,
-      total: subTunai + subNonTunai,
+      subManual,
+      total: subTunai + subNonTunai + subManual,
     };
-  }, [tunaiInputs, qrisInputs, tappingInputs, siAntengInputs]);
+  }, [tunaiInputs, qrisInputs, tappingInputs, siAntengInputs, manualInputs]);
 
   // Akumulasi 1 Shift: seluruh transaksi PPT pada tanggal & shift aktif
   const hitungRingkasanShift = (list: PptRecord[]) => {
@@ -311,10 +320,12 @@ export function PptScreen({
     const qris = emptyKategoriCounts();
     const tapping = emptyKategoriCounts();
     const siAnteng = emptyKategoriCounts();
+    const manual = emptyKategoriCounts();
     const nonTunai = emptyKategoriCounts();
     const idSet = new Set<string>();
     let totalTunaiRp = 0;
     let totalNonTunaiRp = 0;
+    let totalManualRp = 0;
 
     for (const d of list) {
       if (!d) continue;
@@ -326,10 +337,12 @@ export function PptScreen({
         qris[k.key] += n.qris[k.key];
         tapping[k.key] += n.tapping[k.key];
         siAnteng[k.key] += n.siAnteng[k.key];
+        manual[k.key] += n.manual[k.key];
         nonTunai[k.key] += n.nonTunai[k.key];
       }
       totalTunaiRp += n.totalTunaiRp;
       totalNonTunaiRp += n.totalNonTunaiRp;
+      totalManualRp += n.totalManualRp;
       if (d.idPerjalanan) idSet.add(d.idPerjalanan);
     }
 
@@ -338,22 +351,26 @@ export function PptScreen({
     const totalTapping = sumCounts(tapping);
     const totalSiAnteng = sumCounts(siAnteng);
     const totalNonTunai = sumCounts(nonTunai);
+    const totalManual = sumCounts(manual);
 
     return {
       tunai,
       qris,
       tapping,
       siAnteng,
+      manual,
       nonTunai,
       totalTunai,
       totalQris,
       totalTapping,
       totalSiAnteng,
       totalNonTunai,
-      totalShift: totalTunai + totalNonTunai,
+      totalManual,
+      totalShift: totalTunai + totalNonTunai + totalManual,
       totalTunaiRp,
       totalNonTunaiRp,
-      totalRp: totalTunaiRp + totalNonTunaiRp,
+      totalManualRp,
+      totalRp: totalTunaiRp + totalNonTunaiRp + totalManualRp,
       jumlahIdPerjalanan: idSet.size,
     };
   };
@@ -486,7 +503,7 @@ export function PptScreen({
   );
 
   const updateInput = (
-    jenis: 'tunai' | 'qris' | 'tapping' | 'siAnteng',
+    jenis: 'tunai' | 'qris' | 'tapping' | 'siAnteng' | 'manual',
     key: KategoriKey,
     rawVal: string
   ) => {
@@ -494,7 +511,8 @@ export function PptScreen({
     if (jenis === 'tunai') setTunaiInputs((prev) => ({ ...prev, [key]: num }));
     else if (jenis === 'qris') setQrisInputs((prev) => ({ ...prev, [key]: num }));
     else if (jenis === 'tapping') setTappingInputs((prev) => ({ ...prev, [key]: num }));
-    else setSiAntengInputs((prev) => ({ ...prev, [key]: num }));
+    else if (jenis === 'siAnteng') setSiAntengInputs((prev) => ({ ...prev, [key]: num }));
+    else setManualInputs((prev) => ({ ...prev, [key]: num }));
   };
 
   const bersihkanInput = () => {
@@ -502,6 +520,7 @@ export function PptScreen({
     setQrisInputs(emptyKategoriCounts());
     setTappingInputs(emptyKategoriCounts());
     setSiAntengInputs(emptyKategoriCounts());
+    setManualInputs(emptyKategoriCounts());
     setKet('');
     setJamManual(false);
   };
@@ -517,7 +536,7 @@ export function PptScreen({
     }
 
     if (subtotalInput.total === 0) {
-      showToast('Isi jumlah penumpang (Tunai atau Non-Tunai: QRIS/Tapping/SiAnteng) terlebih dahulu.', 'warn');
+      showToast('Isi jumlah penumpang (Tunai, Non-Tunai, atau Manual) terlebih dahulu.', 'warn');
       return;
     }
 
@@ -542,12 +561,14 @@ export function PptScreen({
       qris: { ...qrisInputs },
       tapping: { ...tappingInputs },
       siAnteng: { ...siAntengInputs },
+      manual: { ...manualInputs },
       nonTunai: { ...nonTunaiInputs },
       totalTunai: subtotalInput.subTunai,
       totalQris: subtotalInput.subQris,
       totalTapping: subtotalInput.subTapping,
       totalSiAnteng: subtotalInput.subSiAnteng,
       totalNonTunai: subtotalInput.subNonTunai,
+      totalManual: subtotalInput.subManual,
       totalPenumpang: subtotalInput.total,
       keterangan: ket.trim() || '-',
       petugas: petugasNama,
@@ -568,7 +589,7 @@ export function PptScreen({
 
     const ringkasBaru = hitungRingkasanShift(updated);
     showToast(
-      `Disimpan SEMENTARA (${idPerjalanan}). Akumulasi ${shift}: ${ringkasBaru.totalShift} pnp (Tunai ${ringkasBaru.totalTunai} | Non-Tunai ${ringkasBaru.totalNonTunai}).`,
+      `Disimpan SEMENTARA (${idPerjalanan}). Akumulasi ${shift}: ${ringkasBaru.totalShift} pnp (Tunai ${ringkasBaru.totalTunai} | Non-Tunai ${ringkasBaru.totalNonTunai} | Manual ${ringkasBaru.totalManual}).`,
       'warn'
     );
   };
@@ -708,11 +729,18 @@ export function PptScreen({
         SI_ANTENG_LANSIA: norm.siAnteng.lansia,
         SI_ANTENG_VETERAN: norm.siAnteng.veteran,
         SI_ANTENG_DISABILITAS: norm.siAnteng.disabilitas,
+        MANUAL_UMUM: norm.manual.umum,
+        MANUAL_PELAJAR: norm.manual.pelajar,
+        MANUAL_BURUH: norm.manual.buruh,
+        MANUAL_LANSIA: norm.manual.lansia,
+        MANUAL_VETERAN: norm.manual.veteran,
+        MANUAL_DISABILITAS: norm.manual.disabilitas,
         TOTAL_TUNAI: norm.totalTunai,
         TOTAL_QRIS: norm.totalQris,
         TOTAL_TAPPING: norm.totalTapping,
         TOTAL_SI_ANTENG: norm.totalSiAnteng,
         TOTAL_NON_TUNAI: norm.totalNonTunai,
+        TOTAL_MANUAL: norm.totalManual,
         TOTAL_PENUMPANG: norm.totalPenumpang,
         KETERANGAN: item.keterangan || '-',
         CREATED_AT: nowTs,
@@ -731,11 +759,12 @@ export function PptScreen({
           qris: acc.qris + n.totalQris,
           tapping: acc.tapping + n.totalTapping,
           siAnteng: acc.siAnteng + n.totalSiAnteng,
+          manual: acc.manual + n.totalManual,
           nonTunai: acc.nonTunai + n.totalNonTunai,
           total: acc.total + n.totalPenumpang,
         };
       },
-      { tunai: 0, qris: 0, tapping: 0, siAnteng: 0, nonTunai: 0, total: 0 }
+      { tunai: 0, qris: 0, tapping: 0, siAnteng: 0, manual: 0, nonTunai: 0, total: 0 }
     );
 
     const payload = {
@@ -756,6 +785,7 @@ export function PptScreen({
         TOTAL_TAPPING: unsentNorm.tapping,
         TOTAL_SI_ANTENG: unsentNorm.siAnteng,
         TOTAL_NON_TUNAI: unsentNorm.nonTunai,
+        TOTAL_MANUAL: unsentNorm.manual,
         TOTAL_PENUMPANG: unsentNorm.total,
         JUMLAH_ARMADA: new Set(unsentItems.map((u) => u.noLambung)).size,
         STATUS_VALIDASI: 'TERVALIDASI',
@@ -765,18 +795,20 @@ export function PptScreen({
       detailList: listDetailKirim,
     };
 
+    const armadaRitLines = unsentItems.map((u) => `${u.noLambung}  | ${u.rit}`).join('\n');
     const waText =
       `✅ *TEMAN ANTENG - VALIDASI PPT HALTE*\n` +
       `Halte : ${halteNama} (${halteId})\n` +
       `Petugas PPT : ${petugasNama}\n` +
       `Tanggal : ${tanggal} | ${shift}\n` +
+      `${armadaRitLines}\n` +
       `Armada Tervalidasi : ${unsentItems.length} ID_PERJALANAN\n` +
       `Pnp Tunai : ${ringkasShift.totalTunai} org\n` +
       `Pnp Non-Tunai : ${ringkasShift.totalNonTunai} org\n` +
       `  • QRIS : ${ringkasShift.totalQris} org\n` +
       `  • Tapping : ${ringkasShift.totalTapping} org\n` +
       `  • SiAnteng : ${ringkasShift.totalSiAnteng} org\n` +
-      `*Total Pnp 1 Shift : ${ringkasShift.totalShift} org*\n` +
+      `*Total Pnp : ${ringkasShift.totalShift} org*\n` +
       `Ket : ${ketVal !== '-' ? ketVal : '-'}`;
 
     setSending(true);
@@ -1257,6 +1289,49 @@ export function PptScreen({
               )}
             </div>
 
+            {/* 3. PNP MANUAL */}
+            <div className="w-full min-w-0 box-border overflow-hidden border-2 rounded-xl p-2.5 border-amber-300 bg-amber-50">
+              <button
+                type="button"
+                onClick={() => toggleJenis('manual')}
+                className="w-full flex justify-between items-center gap-2 cursor-pointer text-left"
+              >
+                <span className="text-sm font-extrabold text-amber-800">PNP MANUAL</span>
+                <span className="flex items-center gap-2 text-xs font-extrabold text-slate-700 shrink-0">
+                  <span className="font-mono-num">{subtotalInput.subManual} org</span>
+                  <span>{openJenis.manual ? '▲ Sembunyikan' : '▼ Lihat'}</span>
+                </span>
+              </button>
+              {openJenis.manual && (
+                <>
+                  <div className="space-y-1.5 mt-2">
+                    {KATEGORI_LIST.map((kat) => (
+                      <div
+                        key={`manual-${kat.key}`}
+                        className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2"
+                      >
+                        <label className="truncate text-xs font-extrabold text-slate-700">
+                          {kat.label}
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          placeholder="0"
+                          value={manualInputs[kat.key] || ''}
+                          onChange={(e) => updateInput('manual', kat.key, e.target.value)}
+                          className="w-full min-w-0 box-border px-2 py-2 rounded-xl border-2 border-slate-700 bg-white font-mono-num font-extrabold text-center text-base text-slate-900"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex justify-between gap-2 pt-2 mt-2 border-t border-slate-300 text-xs font-extrabold text-slate-800">
+                    <span>Subtotal MANUAL:</span>
+                    <span className="font-mono-num">{subtotalInput.subManual} org</span>
+                  </div>
+                </>
+              )}
+            </div>
+
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs font-extrabold text-blue-900 space-y-1">
               <div className="flex justify-between">
                 <span>Subtotal Tunai (ID_PERJALANAN Ini):</span>
@@ -1265,6 +1340,10 @@ export function PptScreen({
               <div className="flex justify-between">
                 <span>Subtotal Non-Tunai (ID_PERJALANAN Ini):</span>
                 <span className="font-mono-num">{subtotalInput.subNonTunai} org</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Subtotal Manual (ID_PERJALANAN Ini):</span>
+                <span className="font-mono-num">{subtotalInput.subManual} org</span>
               </div>
               <div className="flex justify-between text-[11px] font-bold text-slate-600">
                 <span>Rincian Non-Tunai:</span>
