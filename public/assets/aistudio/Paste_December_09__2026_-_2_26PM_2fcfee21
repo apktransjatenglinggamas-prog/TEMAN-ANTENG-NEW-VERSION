@@ -1,0 +1,724 @@
+var CONFIG_PRAMUJASA = {
+  FOLDER_ID: '1CJaFx8jYijN9S3hGkuVFqRJibW09Q_RP',
+  TEMPLATE_SPREADSHEET_ID: '18hJbl_pU9j2VPt3whlo8fF46DWmlUg51ovAizE5wkiA',
+  FILE_PREFIX: 'DB_PRAMUJASA_',
+  SHEET_GLOBAL: 'DATA_PRAMUJASA',
+  SHEET_REKAP_ARMADA: 'REKAP_PER_ARMADA',
+  MASTER_SHEET_ID: '1YV4mBF9uswh2YC5ZLM5aMR_xHS1CzFhFaryTZ-xP8zA'
+};
+
+function doGet(e) {
+  try {
+    var params = (e && e.parameter) ? e.parameter : {};
+    var action = String(params.action || '').trim();
+    if (action === 'getPramujasa') {
+      var idPerjalanan = String(params.id_perjalanan || params.idPerjalanan || '').trim();
+      var pram = cariPramujasaById_(idPerjalanan);
+      return jsonOut_({ ok: true, pramujasa: pram });
+    }
+    return jsonOut_({ ok: true, status: 'Pramujasa GAS aktif' });
+  } catch (err) {
+    return jsonOut_({ ok: false, error: String(err && err.message ? err.message : err) });
+  }
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    var payload = JSON.parse((e && e.postData && e.postData.contents) ? e.postData.contents : '{}');
+    var g = payload.globalData || {};
+    var detailList = Array.isArray(payload.detailList) ? payload.detailList : [];
+    var idPerjalanan = String(g.ID_PERJALANAN || '').trim();
+    if (!idPerjalanan) return jsonOut_({ ok: false, error: 'ID_PERJALANAN wajib diisi' });
+
+    var p = parseYmd_(payload.tanggal, idPerjalanan);
+    var tglOut = formatYmdFromParts_(p);
+    var yyyymmdd = p.yyyy + p.mm + p.dd;
+    var sheetGlobalName = String(payload.sheetGlobal || CONFIG_PRAMUJASA.SHEET_GLOBAL);
+    var sheetDetailName = String(payload.sheetDetail || ('DETAIL_' + yyyymmdd));
+
+    var ss = getOrCreateMonthlyPramujasaDb_(p);
+    var shGlobal = ss.getSheetByName(sheetGlobalName);
+    if (!shGlobal) throw new Error('Sheet DATA_PRAMUJASA tidak ditemukan');
+
+    if (cekDuplikatKolom_(shGlobal, 4, idPerjalanan)) {
+      return jsonOut_({ ok: false, duplicate: true, error: 'ID_PERJALANAN SUDAH ADA di database Pramujasa.' });
+    }
+
+    var shDetail = getOrCreatePramujasaDetailSheet_(ss, sheetDetailName);
+    var halteMap = getMasterHalteMap_();
+    var parsedId = parseIdPerjalananParts_(idPerjalanan);
+    var nowTs = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss');
+    var petugas = String(g.ID_PRAMUJASA || g.CREATED_BY || '-');
+    var idPramTrans = String(g.ID_PRAMUJASA_TRANSAKSI || ('PJT_' + Date.now()));
+
+    var rekapRit = {
+      jumlahHalte: 0,
+      totalTunai: 0,
+      totalNonTunai: 0,
+      totalManual: 0,
+      totalPnpNaik: 0,
+      totalPnpPpt: 0,
+      totalPnpTurun: 0,
+      totalPnpTransit: 0,
+      totalPendapatan: 0
+    };
+
+    // 1. Tulis baris per halte ke sheet pertanggal DETAIL_YYYYMMDD (57 kolom A..BE) tanpa rumus
+    if (detailList.length > 0) {
+      var startDetailRow = Math.max(2, shDetail.getLastRow() + 1);
+      var detailRows = [];
+
+      for (var i = 0; i < detailList.length; i++) {
+        var d = detailList[i] || {};
+        var idH = String(d.ID_HALTE || 'HT01').trim();
+        var namaH = String(d.NAMA_HALTE || halteMap[idH.toUpperCase()] || idH);
+        var turun = toNum_(d.TOTAL_TURUN);
+        var transit = toNum_(d.TOTAL_TRANSIT);
+
+        var m = hitungDetailRowMetrics_(d);
+
+        rekapRit.jumlahHalte += 1;
+        rekapRit.totalTunai += m.totalTunai;
+        rekapRit.totalNonTunai += m.totalNonTunai;
+        rekapRit.totalManual += m.totalManual;
+        rekapRit.totalPnpNaik += m.totalNaik;
+        rekapRit.totalPnpPpt += m.totalPpt;
+        rekapRit.totalPnpTurun += turun;
+        rekapRit.totalPnpTransit += transit;
+        rekapRit.totalPendapatan += m.totalPendapatan;
+
+        detailRows.push([
+          String(d.ID_DETAIL || ('TJD_' + Date.now() + '_' + i)),
+          String(d.ID_PRAMUJASA_TRANSAKSI || idPramTrans),
+          tglOut,
+          parsedId.koridor,
+          idPerjalanan,
+          idH,
+          namaH,
+          parsedId.armada,
+          parsedId.rit,
+          String(g.SHIFT || 'SHIFT 1'),
+          String(g.JAM_TIBA || ''),
+          String(g.PRAMUDI || ''),
+          m.tunai.umum,
+          m.tunai.buruh,
+          m.tunai.pelajar,
+          m.tunai.lansia,
+          m.tunai.disabilitas,
+          m.tunai.veteran,
+          m.nonTunai.umum,
+          m.nonTunai.buruh,
+          m.nonTunai.pelajar,
+          m.nonTunai.lansia,
+          m.nonTunai.disabilitas,
+          m.nonTunai.veteran,
+          m.manual.umum,
+          m.manual.buruh,
+          m.manual.pelajar,
+          m.manual.lansia,
+          m.manual.disabilitas,
+          m.manual.veteran,
+          m.ppt.umum,
+          m.ppt.buruh,
+          m.ppt.pelajar,
+          m.ppt.lansia,
+          m.ppt.disabilitas,
+          m.ppt.veteran,
+          m.totalTunai,        // AK (37)
+          m.totalNonTunai,     // AL (38)
+          m.totalManual,       // AM (39)
+          m.totalPpt,          // AN (40)
+          m.totalNaik,         // AO (41)
+          turun,               // AP (42)
+          transit,             // AQ (43)
+          m.pendapatanTunai,   // AR (44)
+          m.pendapatanNonTunai, // AS (45)
+          m.pendapatanManual,  // AT (46)
+          m.totalPendapatan,   // AU (47)
+          String(g.statusPerjalanan || 'NORMAL'),
+          String(g.idPerjalananAsal || ''),
+          String(g.titikGanti || ''),
+          String(g.halteTitikGanti || ''),
+          String(g.STATUS_VALIDASI || 'TERVALIDASI'),
+          String(d.KETERANGAN || '-'),
+          String(d.CREATED_AT || nowTs),
+          String(d.CREATED_BY || petugas),
+          String(d.UPDATED_AT || nowTs),
+          String(d.UPDATED_BY || petugas)
+        ]);
+      }
+
+      shDetail.getRange(startDetailRow, 1, detailRows.length, 57).setValues(detailRows);
+      shDetail.getRange(startDetailRow, 44, detailRows.length, 4).setNumberFormat('"Rp" #,##0');
+    }
+
+    // 2. Tulis ringkasan 1 baris per ID_PERJALANAN di DATA_PRAMUJASA (31 kolom A..AE) tanpa rumus
+    var gRowIdx = Math.max(2, shGlobal.getLastRow() + 1);
+    var gRow = [
+      idPramTrans,
+      tglOut,
+      parsedId.koridor,
+      idPerjalanan,
+      parsedId.armada,
+      parsedId.rit,
+      String(g.SHIFT || 'SHIFT 1'),
+      petugas,
+      String(g.ID_PRAMUDI || ''),
+      String(g.PRAMUDI || ''),
+      String(g.ID_LOKASI || ''),
+      String(g.JAM_TIBA || ''),
+      rekapRit.jumlahHalte,     // M (13)
+      rekapRit.totalTunai,      // N (14)
+      rekapRit.totalNonTunai,   // O (15)
+      rekapRit.totalManual,     // P (16)
+      rekapRit.totalPnpNaik,    // Q (17)
+      rekapRit.totalPnpPpt,     // R (18)
+      rekapRit.totalPnpTurun,   // S (19)
+      rekapRit.totalPnpTransit, // T (20)
+      rekapRit.totalPendapatan, // U (21)
+      String(g.statusPerjalanan || 'NORMAL'),
+      String(g.idPerjalananAsal || ''),
+      String(g.titikGanti || ''),
+      String(g.halteTitikGanti || ''),
+      String(g.STATUS_VALIDASI || 'TERVALIDASI'),
+      String(g.CREATED_AT || nowTs),
+      String(g.CREATED_BY || petugas),
+      String(g.KETERANGAN || '-'),
+      String(g.UPDATED_AT || nowTs),
+      String(g.UPDATED_BY || petugas)
+    ];
+
+    shGlobal.getRange(gRowIdx, 1, 1, gRow.length).setValues([gRow]);
+    shGlobal.getRange(gRowIdx, 21, 1, 1).setNumberFormat('"Rp" #,##0');
+
+    // 3. Hitung ulang sheet REKAP_PER_ARMADA secara otomatis tanpa rumus
+    rekapPerArmada_(ss);
+
+    return jsonOut_({ ok: true, idPerjalanan: idPerjalanan, sheetDetail: sheetDetailName });
+  } catch (err) {
+    return jsonOut_({ ok: false, error: String(err && err.message ? err.message : err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Menghitung subtotal kategori, total naik, dan pendapatan per baris detail halte
+ * secara murni di Apps Script.
+ */
+function hitungDetailRowMetrics_(d) {
+  var tunai = {
+    umum: toNum_(d.TUNAI_UMUM),
+    buruh: toNum_(d.TUNAI_BURUH),
+    pelajar: toNum_(d.TUNAI_PELAJAR),
+    lansia: toNum_(d.TUNAI_LANSIA),
+    disabilitas: toNum_(d.TUNAI_DISABILITAS),
+    veteran: toNum_(d.TUNAI_VETERAN)
+  };
+  var nonTunai = {
+    umum: toNum_(d.NONTUNAI_UMUM),
+    buruh: toNum_(d.NONTUNAI_BURUH),
+    pelajar: toNum_(d.NONTUNAI_PELAJAR),
+    lansia: toNum_(d.NONTUNAI_LANSIA),
+    disabilitas: toNum_(d.NONTUNAI_DISABILITAS),
+    veteran: toNum_(d.NONTUNAI_VETERAN)
+  };
+  var manual = {
+    umum: toNum_(d.MANUAL_UMUM),
+    buruh: toNum_(d.MANUAL_BURUH),
+    pelajar: toNum_(d.MANUAL_PELAJAR),
+    lansia: toNum_(d.MANUAL_LANSIA),
+    disabilitas: toNum_(d.MANUAL_DISABILITAS),
+    veteran: toNum_(d.MANUAL_VETERAN)
+  };
+  var ppt = {
+    umum: toNum_(d.PPT_UMUM),
+    buruh: toNum_(d.PPT_BURUH),
+    pelajar: toNum_(d.PPT_PELAJAR),
+    lansia: toNum_(d.PPT_LANSIA),
+    disabilitas: toNum_(d.PPT_DISABILITAS),
+    veteran: toNum_(d.PPT_VETERAN)
+  };
+
+  var totalTunai = tunai.umum + tunai.buruh + tunai.pelajar + tunai.lansia + tunai.disabilitas + tunai.veteran;
+  var totalNonTunai = nonTunai.umum + nonTunai.buruh + nonTunai.pelajar + nonTunai.lansia + nonTunai.disabilitas + nonTunai.veteran;
+  var totalManual = manual.umum + manual.buruh + manual.pelajar + manual.lansia + manual.disabilitas + manual.veteran;
+  var totalPpt = ppt.umum + ppt.buruh + ppt.pelajar + ppt.lansia + ppt.disabilitas + ppt.veteran;
+  var totalNaik = totalTunai + totalNonTunai + totalManual;
+
+  var tunaiKonsesi = tunai.buruh + tunai.pelajar + tunai.lansia + tunai.disabilitas + tunai.veteran;
+  var nonTunaiKonsesi = nonTunai.buruh + nonTunai.pelajar + nonTunai.lansia + nonTunai.disabilitas + nonTunai.veteran;
+  var manualKonsesi = manual.buruh + manual.pelajar + manual.lansia + manual.disabilitas + manual.veteran;
+
+  var pendapatanTunai = (tunai.umum * 5000) + (tunaiKonsesi * 1000);
+  var pendapatanNonTunai = (nonTunai.umum * 5000) + (nonTunaiKonsesi * 1000);
+  var pendapatanManual = (manual.umum * 5000) + (manualKonsesi * 1000);
+  var totalPendapatan = pendapatanTunai + pendapatanNonTunai + pendapatanManual;
+
+  return {
+    tunai: tunai,
+    nonTunai: nonTunai,
+    manual: manual,
+    ppt: ppt,
+    totalTunai: totalTunai,
+    totalNonTunai: totalNonTunai,
+    totalManual: totalManual,
+    totalPpt: totalPpt,
+    totalNaik: totalNaik,
+    pendapatanTunai: pendapatanTunai,
+    pendapatanNonTunai: pendapatanNonTunai,
+    pendapatanManual: pendapatanManual,
+    totalPendapatan: totalPendapatan
+  };
+}
+
+/**
+ * Helper cadangan untuk menghitung metric baris DETAIL_ dari array baris + header
+ */
+function hitungDetailRowMetricsFromRow_(row, headers) {
+  var getVal = function(colName) {
+    var idx = headers.indexOf(colName);
+    return idx >= 0 ? row[idx] : 0;
+  };
+  return hitungDetailRowMetrics_({
+    TUNAI_UMUM: getVal('TUNAI_UMUM'),
+    TUNAI_BURUH: getVal('TUNAI_BURUH'),
+    TUNAI_PELAJAR: getVal('TUNAI_PELAJAR'),
+    TUNAI_LANSIA: getVal('TUNAI_LANSIA'),
+    TUNAI_DISABILITAS: getVal('TUNAI_DISABILITAS'),
+    TUNAI_VETERAN: getVal('TUNAI_VETERAN'),
+    NONTUNAI_UMUM: getVal('NONTUNAI_UMUM'),
+    NONTUNAI_BURUH: getVal('NONTUNAI_BURUH'),
+    NONTUNAI_PELAJAR: getVal('NONTUNAI_PELAJAR'),
+    NONTUNAI_LANSIA: getVal('NONTUNAI_LANSIA'),
+    NONTUNAI_DISABILITAS: getVal('NONTUNAI_DISABILITAS'),
+    NONTUNAI_VETERAN: getVal('NONTUNAI_VETERAN'),
+    MANUAL_UMUM: getVal('MANUAL_UMUM'),
+    MANUAL_BURUH: getVal('MANUAL_BURUH'),
+    MANUAL_PELAJAR: getVal('MANUAL_PELAJAR'),
+    MANUAL_LANSIA: getVal('MANUAL_LANSIA'),
+    MANUAL_DISABILITAS: getVal('MANUAL_DISABILITAS'),
+    MANUAL_VETERAN: getVal('MANUAL_VETERAN'),
+    PPT_UMUM: getVal('PPT_UMUM'),
+    PPT_BURUH: getVal('PPT_BURUH'),
+    PPT_PELAJAR: getVal('PPT_PELAJAR'),
+    PPT_LANSIA: getVal('PPT_LANSIA'),
+    PPT_DISABILITAS: getVal('PPT_DISABILITAS'),
+    PPT_VETERAN: getVal('PPT_VETERAN')
+  });
+}
+
+/**
+ * Menghitung ulang seluruh baris pada sheet DATA_PRAMUJASA (kolom M..U)
+ * dari seluruh sheet berawalan DETAIL_ tanpa rumus spreadsheet.
+ */
+function hitungUlangDataPramujasa_(spreadsheet) {
+  var ss = spreadsheet || SpreadsheetApp.getActiveSpreadsheet();
+  var shGlobal = ss.getSheetByName(CONFIG_PRAMUJASA.SHEET_GLOBAL);
+  if (!shGlobal || shGlobal.getLastRow() < 2) return;
+
+  var rekapMap = {};
+  ss.getSheets().forEach(function(sh) {
+    var name = sh.getName();
+    if (name.indexOf('DETAIL_') !== 0 || sh.getLastRow() < 2) return;
+
+    var lastRow = sh.getLastRow();
+    var lastCol = sh.getLastColumn();
+    var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function(h) {
+      return String(h || '').trim().toUpperCase();
+    });
+    var rows = sh.getRange(2, 1, lastRow - 1, lastCol).getValues();
+
+    var idxTrx = headers.indexOf('ID_PRAMUJASA_TRANSAKSI');
+    if (idxTrx < 0) idxTrx = 1;
+    var idxPrj = headers.indexOf('ID_PERJALANAN');
+    if (idxPrj < 0) idxPrj = 4;
+    var idxTunai = headers.indexOf('TOTAL_TUNAI');
+    var idxNonTunai = headers.indexOf('TOTAL_NON_TUNAI');
+    var idxManual = headers.indexOf('TOTAL_MANUAL');
+    var idxPpt = headers.indexOf('TOTAL_PPT');
+    var idxNaik = headers.indexOf('TOTAL_NAIK');
+    var idxTurun = headers.indexOf('TOTAL_TURUN');
+    var idxTransit = headers.indexOf('TOTAL_TRANSIT');
+    var idxPendapatan = headers.indexOf('TOTAL_PENDAPATAN_RP');
+
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var key = String(r[idxTrx] || r[idxPrj] || '').trim();
+      if (!key) continue;
+
+      if (!rekapMap[key]) {
+        rekapMap[key] = {
+          jumlahHalte: 0,
+          tunai: 0,
+          nonTunai: 0,
+          manual: 0,
+          naik: 0,
+          ppt: 0,
+          turun: 0,
+          transit: 0,
+          pendapatan: 0
+        };
+      }
+
+      var m = hitungDetailRowMetricsFromRow_(r, headers);
+      rekapMap[key].jumlahHalte += 1;
+      rekapMap[key].tunai += (idxTunai >= 0 && r[idxTunai] !== '') ? toNum_(r[idxTunai]) : m.totalTunai;
+      rekapMap[key].nonTunai += (idxNonTunai >= 0 && r[idxNonTunai] !== '') ? toNum_(r[idxNonTunai]) : m.totalNonTunai;
+      rekapMap[key].manual += (idxManual >= 0 && r[idxManual] !== '') ? toNum_(r[idxManual]) : m.totalManual;
+      rekapMap[key].naik += (idxNaik >= 0 && r[idxNaik] !== '') ? toNum_(r[idxNaik]) : m.totalNaik;
+      rekapMap[key].ppt += (idxPpt >= 0 && r[idxPpt] !== '') ? toNum_(r[idxPpt]) : m.totalPpt;
+      rekapMap[key].turun += (idxTurun >= 0 && r[idxTurun] !== '') ? toNum_(r[idxTurun]) : 0;
+      rekapMap[key].transit += (idxTransit >= 0 && r[idxTransit] !== '') ? toNum_(r[idxTransit]) : 0;
+      rekapMap[key].pendapatan += (idxPendapatan >= 0 && r[idxPendapatan] !== '') ? toNum_(r[idxPendapatan]) : m.totalPendapatan;
+    }
+  });
+
+  var lastRow = shGlobal.getLastRow();
+  var gVals = shGlobal.getRange(2, 1, lastRow - 1, 4).getValues();
+  var out = [];
+
+  for (var i = 0; i < gVals.length; i++) {
+    var k1 = String(gVals[i][0] || '').trim();
+    var k2 = String(gVals[i][3] || '').trim();
+    var item = rekapMap[k1] || rekapMap[k2] || {
+      jumlahHalte: 0,
+      tunai: 0,
+      nonTunai: 0,
+      manual: 0,
+      naik: 0,
+      ppt: 0,
+      turun: 0,
+      transit: 0,
+      pendapatan: 0
+    };
+
+    out.push([
+      item.jumlahHalte,
+      item.tunai,
+      item.nonTunai,
+      item.manual,
+      item.naik,
+      item.ppt,
+      item.turun,
+      item.transit,
+      item.pendapatan
+    ]);
+  }
+
+  var target = shGlobal.getRange(2, 13, out.length, 9);
+  target.clearContent();
+  target.setValues(out);
+  shGlobal.getRange(2, 21, out.length, 1).setNumberFormat('"Rp" #,##0');
+}
+
+/**
+ * Menghitung ulang sheet REKAP_PER_ARMADA secara murni di Apps Script
+ * dari seluruh sheet berawalan DETAIL_ pada spreadsheet bulanan `spreadsheet`.
+ * Tidak menggunakan rumus Excel/Spreadsheet.
+ */
+function rekapPerArmada_(spreadsheet) {
+  var ss = spreadsheet || SpreadsheetApp.getActiveSpreadsheet();
+  var shRekap = ss.getSheetByName(CONFIG_PRAMUJASA.SHEET_REKAP_ARMADA);
+  if (!shRekap) return;
+
+  var lastRowRekap = shRekap.getLastRow();
+  if (lastRowRekap < 2) return;
+
+  var rekapArmada = {};
+
+  ss.getSheets().forEach(function(sh) {
+    var name = sh.getName();
+    if (name.indexOf('DETAIL_') !== 0 || sh.getLastRow() < 2) return;
+
+    var lastRow = sh.getLastRow();
+    var lastCol = sh.getLastColumn();
+    var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function(h) {
+      return String(h || '').trim().toUpperCase();
+    });
+    var rows = sh.getRange(2, 1, lastRow - 1, lastCol).getValues();
+
+    var idxArmada = headers.indexOf('ID_ARMADA');
+    if (idxArmada < 0) idxArmada = 7;
+
+    var idxTunai = headers.indexOf('TOTAL_TUNAI');
+    var idxNonTunai = headers.indexOf('TOTAL_NON_TUNAI');
+    var idxManual = headers.indexOf('TOTAL_MANUAL');
+    var idxPpt = headers.indexOf('TOTAL_PPT');
+    var idxNaik = headers.indexOf('TOTAL_NAIK');
+    var idxTurun = headers.indexOf('TOTAL_TURUN');
+    var idxTransit = headers.indexOf('TOTAL_TRANSIT');
+    var idxPendapatan = headers.indexOf('TOTAL_PENDAPATAN_RP');
+
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var armada = String(r[idxArmada] || '').trim().toUpperCase();
+      if (!armada) continue;
+
+      if (!rekapArmada[armada]) {
+        rekapArmada[armada] = {
+          jumlahHalte: 0,
+          tunai: 0,
+          nonTunai: 0,
+          manual: 0,
+          ppt: 0,
+          naik: 0,
+          turun: 0,
+          transit: 0,
+          pendapatan: 0
+        };
+      }
+
+      var m = hitungDetailRowMetricsFromRow_(r, headers);
+      var tunai = (idxTunai >= 0 && r[idxTunai] !== '' && r[idxTunai] !== null) ? toNum_(r[idxTunai]) : m.totalTunai;
+      var nonTunai = (idxNonTunai >= 0 && r[idxNonTunai] !== '' && r[idxNonTunai] !== null) ? toNum_(r[idxNonTunai]) : m.totalNonTunai;
+      var manual = (idxManual >= 0 && r[idxManual] !== '' && r[idxManual] !== null) ? toNum_(r[idxManual]) : m.totalManual;
+      var ppt = (idxPpt >= 0 && r[idxPpt] !== '' && r[idxPpt] !== null) ? toNum_(r[idxPpt]) : m.totalPpt;
+      var naik = (idxNaik >= 0 && r[idxNaik] !== '' && r[idxNaik] !== null) ? toNum_(r[idxNaik]) : m.totalNaik;
+      var turun = (idxTurun >= 0 && r[idxTurun] !== '' && r[idxTurun] !== null) ? toNum_(r[idxTurun]) : 0;
+      var transit = (idxTransit >= 0 && r[idxTransit] !== '' && r[idxTransit] !== null) ? toNum_(r[idxTransit]) : 0;
+      var pendapatan = (idxPendapatan >= 0 && r[idxPendapatan] !== '' && r[idxPendapatan] !== null) ? toNum_(r[idxPendapatan]) : m.totalPendapatan;
+
+      rekapArmada[armada].jumlahHalte += 1;
+      rekapArmada[armada].tunai += tunai;
+      rekapArmada[armada].nonTunai += nonTunai;
+      rekapArmada[armada].manual += manual;
+      rekapArmada[armada].ppt += ppt;
+      rekapArmada[armada].naik += naik;
+      rekapArmada[armada].turun += turun;
+      rekapArmada[armada].transit += transit;
+      rekapArmada[armada].pendapatan += pendapatan;
+    }
+  });
+
+  var armadaColVals = shRekap.getRange(2, 1, lastRowRekap - 1, 1).getValues();
+  var outRows = [];
+  var grandTotal = {
+    jumlahHalte: 0,
+    tunai: 0,
+    nonTunai: 0,
+    manual: 0,
+    ppt: 0,
+    naik: 0,
+    turun: 0,
+    transit: 0,
+    pendapatan: 0
+  };
+
+  for (var j = 0; j < armadaColVals.length; j++) {
+    var label = String(armadaColVals[j][0] || '').trim();
+    var upperLabel = label.toUpperCase();
+
+    if (upperLabel === 'GRAND TOTAL') {
+      outRows.push([
+        grandTotal.jumlahHalte,
+        grandTotal.tunai,
+        grandTotal.nonTunai,
+        grandTotal.manual,
+        grandTotal.ppt,
+        grandTotal.naik,
+        grandTotal.turun,
+        grandTotal.transit,
+        grandTotal.pendapatan
+      ]);
+      continue;
+    }
+
+    var item = rekapArmada[upperLabel] || {
+      jumlahHalte: 0,
+      tunai: 0,
+      nonTunai: 0,
+      manual: 0,
+      ppt: 0,
+      naik: 0,
+      turun: 0,
+      transit: 0,
+      pendapatan: 0
+    };
+
+    outRows.push([
+      item.jumlahHalte,
+      item.tunai,
+      item.nonTunai,
+      item.manual,
+      item.ppt,
+      item.naik,
+      item.turun,
+      item.transit,
+      item.pendapatan
+    ]);
+
+    grandTotal.jumlahHalte += item.jumlahHalte;
+    grandTotal.tunai += item.tunai;
+    grandTotal.nonTunai += item.nonTunai;
+    grandTotal.manual += item.manual;
+    grandTotal.ppt += item.ppt;
+    grandTotal.naik += item.naik;
+    grandTotal.turun += item.turun;
+    grandTotal.transit += item.transit;
+    grandTotal.pendapatan += item.pendapatan;
+  }
+
+  var targetRange = shRekap.getRange(2, 2, outRows.length, 9);
+  targetRange.clearContent();
+  targetRange.setValues(outRows);
+  shRekap.getRange(2, 10, outRows.length, 1).setNumberFormat('"Rp" #,##0');
+}
+
+/**
+ * Jalankan fungsi ini dari editor Apps Script untuk menghitung ulang
+ * DATA_PRAMUJASA dan REKAP_PER_ARMADA pada spreadsheet aktif tanpa rumus.
+ */
+function hitungUlangSemuaRekapManual() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  hitungUlangDataPramujasa_(ss);
+  rekapPerArmada_(ss);
+}
+
+function toNum_(val) {
+  if (typeof val === 'number') return isNaN(val) ? 0 : val;
+  if (val === null || val === undefined || val === '') return 0;
+  var cleaned = String(val).replace(/[^0-9.-]+/g, '');
+  var num = Number(cleaned);
+  return isNaN(num) ? 0 : num;
+}
+
+function getOrCreateMonthlyPramujasaDb_(p) {
+  var fileName = CONFIG_PRAMUJASA.FILE_PREFIX + p.yyyy + p.mm;
+  var root = DriveApp.getFolderById(CONFIG_PRAMUJASA.FOLDER_ID);
+  var yearFolder = getOrCreateYearFolder_(CONFIG_PRAMUJASA.FOLDER_ID, p.yyyy);
+
+  var yFiles = yearFolder.getFilesByName(fileName);
+  if (yFiles.hasNext()) return SpreadsheetApp.openById(yFiles.next().getId());
+
+  var rFiles = root.getFilesByName(fileName);
+  if (rFiles.hasNext()) {
+    var ex = rFiles.next();
+    try { ex.moveTo(yearFolder); } catch (e) {}
+    return SpreadsheetApp.openById(ex.getId());
+  }
+
+  var copy = DriveApp.getFileById(CONFIG_PRAMUJASA.TEMPLATE_SPREADSHEET_ID).makeCopy(fileName, yearFolder);
+  var ss = SpreadsheetApp.openById(copy.getId());
+  var shG = ss.getSheetByName(CONFIG_PRAMUJASA.SHEET_GLOBAL);
+  if (shG && shG.getLastRow() > 1) shG.getRange(2, 1, shG.getLastRow() - 1, shG.getLastColumn()).clearContent();
+
+  ss.getSheets().forEach(function(sh) {
+    if (sh.getName().indexOf('DETAIL_') === 0 && ss.getSheets().length > 1) {
+      ss.deleteSheet(sh);
+    }
+  });
+  return ss;
+}
+
+function getOrCreatePramujasaDetailSheet_(ss, sheetDetailName) {
+  var existing = ss.getSheetByName(sheetDetailName);
+  if (existing) return existing;
+
+  var tpl = SpreadsheetApp.openById(CONFIG_PRAMUJASA.TEMPLATE_SPREADSHEET_ID);
+  var tplSheets = tpl.getSheets();
+  var srcSheet = tpl.getSheetByName('DETAIL_PRAMUJASA');
+  if (!srcSheet) {
+    for (var i = 0; i < tplSheets.length; i++) {
+      if (tplSheets[i].getName().indexOf('DETAIL_') === 0) {
+        srcSheet = tplSheets[i];
+        break;
+      }
+    }
+  }
+  if (!srcSheet) throw new Error('Template sheet DETAIL_ tidak ditemukan');
+
+  var newSheet = srcSheet.copyTo(ss);
+  newSheet.setName(sheetDetailName);
+  if (newSheet.getLastRow() > 1 && newSheet.getLastColumn() > 0) {
+    newSheet.getRange(2, 1, newSheet.getLastRow() - 1, newSheet.getLastColumn()).clearContent();
+  }
+  ss.setActiveSheet(newSheet);
+  ss.moveActiveSheet(2);
+  return newSheet;
+}
+
+function cariPramujasaById_(idPerjalanan) {
+  if (!idPerjalanan) return '';
+  var ss = findMonthlyDbIfExists_(CONFIG_PRAMUJASA.FOLDER_ID, CONFIG_PRAMUJASA.FILE_PREFIX, '', idPerjalanan);
+  var sh = ss ? ss.getSheetByName(CONFIG_PRAMUJASA.SHEET_GLOBAL) : null;
+  if (!sh) sh = SpreadsheetApp.openById(CONFIG_PRAMUJASA.TEMPLATE_SPREADSHEET_ID).getSheetByName(CONFIG_PRAMUJASA.SHEET_GLOBAL);
+  if (!sh || sh.getLastRow() < 2) return '';
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, 10).getValues();
+  var target = idPerjalanan.toUpperCase();
+  for (var i = vals.length - 1; i >= 0; i--) {
+    if (String(vals[i][3] || '').trim().toUpperCase() === target) {
+      return String(vals[i][7] || '').trim();
+    }
+  }
+  return '';
+}
+
+function getMasterHalteMap_() {
+  var map = {};
+  try {
+    var ss = SpreadsheetApp.openById(CONFIG_PRAMUJASA.MASTER_SHEET_ID);
+    var sh = ss.getSheetByName('MASTER_HALTE');
+    if (!sh || sh.getLastRow() < 2) return map;
+    var rows = sh.getDataRange().getValues();
+    var h = rows[0].map(function(x) { return String(x || '').toUpperCase().trim(); });
+    var iId = h.indexOf('ID_HALTE') >= 0 ? h.indexOf('ID_HALTE') : 0;
+    var iNm = h.indexOf('NAMA_HALTE') >= 0 ? h.indexOf('NAMA_HALTE') : 1;
+    for (var i = 1; i < rows.length; i++) {
+      var id = String(rows[i][iId] || '').trim().toUpperCase();
+      var nm = String(rows[i][iNm] || '').trim();
+      if (id && nm) map[id] = nm;
+    }
+  } catch (e) {}
+  return map;
+}
+
+function parseIdPerjalananParts_(idPerjalanan) {
+  var m = String(idPerjalanan || '').toUpperCase().match(/^([A-Z0-9]+)-([A-Z0-9]+?)(R\d{2})(\d{8})/);
+  if (m) return { koridor: m[1], armada: m[2], rit: m[3] };
+  return { koridor: 'KOR01', armada: '', rit: '' };
+}
+
+function parseYmd_(tanggalStr, idPerjalanan) {
+  var s = String(tanggalStr || '').trim();
+  var m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+  if (m) return { yyyy: m[1], mm: ('0' + parseInt(m[2], 10)).slice(-2), dd: ('0' + parseInt(m[3], 10)).slice(-2) };
+  var m2 = String(idPerjalanan || '').match(/(20\d{2})(\d{2})(\d{2})/);
+  if (m2) return { yyyy: m2[1], mm: m2[2], dd: m2[3] };
+  var p = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd').split('-');
+  return { yyyy: p[0], mm: p[1], dd: p[2] };
+}
+function formatYmdFromParts_(p) { return p.yyyy + '-' + p.mm + '-' + p.dd; }
+function getOrCreateYearFolder_(rootFolderId, yyyy) {
+  var root = DriveApp.getFolderById(rootFolderId);
+  var it = root.getFoldersByName(yyyy);
+  return it.hasNext() ? it.next() : root.createFolder(yyyy);
+}
+function findMonthlyDbIfExists_(rootFolderId, prefix, tanggalStr, idPerjalanan) {
+  var p = parseYmd_(tanggalStr, idPerjalanan);
+  var fileName = prefix + p.yyyy + p.mm;
+  var root = DriveApp.getFolderById(rootFolderId);
+  var yIt = root.getFoldersByName(p.yyyy);
+  if (yIt.hasNext()) {
+    var fIt = yIt.next().getFilesByName(fileName);
+    if (fIt.hasNext()) return SpreadsheetApp.openById(fIt.next().getId());
+  }
+  var rIt = root.getFilesByName(fileName);
+  if (rIt.hasNext()) return SpreadsheetApp.openById(rIt.next().getId());
+  return null;
+}
+function cekDuplikatKolom_(sheet, colIdx, val) {
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return false;
+  var target = String(val || '').trim().toUpperCase();
+  var vals = sheet.getRange(2, colIdx, lastRow - 1, 1).getValues();
+  for (var i = 0; i < vals.length; i++) {
+    if (String(vals[i][0] || '').trim().toUpperCase() === target) return true;
+  }
+  return false;
+}
+function jsonOut_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}

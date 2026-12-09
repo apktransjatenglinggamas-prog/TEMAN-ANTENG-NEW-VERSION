@@ -304,13 +304,18 @@ export function PramujasaScreen({
       totalTransitRit += toNum(d.penumpangTransit);
       totalPPTRit += n.totalPPT;
     }
+    const totalTunai = KATEGORI_LIST.reduce((a, k) => a + tunai[k.key], 0);
+    const totalNonTunai = KATEGORI_LIST.reduce((a, k) => a + nonTunai[k.key], 0);
+    const totalManual = KATEGORI_LIST.reduce((a, k) => a + manual[k.key], 0);
+    const totalPPT = KATEGORI_LIST.reduce((a, k) => a + ppt[k.key], 0);
     return {
       tunai, nonTunai, manual, ppt,
-      totalTunai: KATEGORI_LIST.reduce((a, k) => a + tunai[k.key], 0),
-      totalNonTunai: KATEGORI_LIST.reduce((a, k) => a + nonTunai[k.key], 0),
-      totalManual: KATEGORI_LIST.reduce((a, k) => a + manual[k.key], 0),
-      totalPPT: KATEGORI_LIST.reduce((a, k) => a + ppt[k.key], 0),
+      totalTunai,
+      totalNonTunai,
+      totalManual,
+      totalPPT,
       totalRit, totalTurunRit, totalTransitRit, totalPPTRit,
+      totalKeseluruhan: totalTunai + totalNonTunai + totalManual + totalPPTRit + totalTransitRit,
     };
   };
 
@@ -1302,11 +1307,15 @@ export function PramujasaScreen({
 
             <div className="bg-emerald-200/80 border-2 border-emerald-500 rounded-xl p-2.5 text-center font-extrabold text-emerald-950 text-base">
               Total Rit Tersimpan:{' '}
-              <span className="font-mono-num">{ringkasRitTersimpan.totalRit}</span> org · Manual:{' '}
-              <span className="font-mono-num">{ringkasRitTersimpan.totalManual}</span> org · Turun:{' '}
-              <span className="font-mono-num">{ringkasRitTersimpan.totalTurunRit}</span> org · Transit:{' '}
-              <span className="font-mono-num">{ringkasRitTersimpan.totalTransitRit || 0}</span> org · PPT:{' '}
-              <span className="font-mono-num">{ringkasRitTersimpan.totalPPTRit || 0}</span> org
+              <span className="font-mono-num">{ringkasRitTersimpan.totalKeseluruhan}</span> org
+              <div className="text-xs font-bold text-emerald-900 mt-1">
+                Tunai: <span className="font-mono-num">{ringkasRitTersimpan.totalTunai}</span> org · Non-Tunai:{' '}
+                <span className="font-mono-num">{ringkasRitTersimpan.totalNonTunai}</span> org · Manual:{' '}
+                <span className="font-mono-num">{ringkasRitTersimpan.totalManual}</span> org · PPT:{' '}
+                <span className="font-mono-num">{ringkasRitTersimpan.totalPPTRit || 0}</span> org · Transit:{' '}
+                <span className="font-mono-num">{ringkasRitTersimpan.totalTransitRit || 0}</span> org · Turun:{' '}
+                <span className="font-mono-num">{ringkasRitTersimpan.totalTurunRit}</span> org
+              </div>
             </div>
           </div>
 

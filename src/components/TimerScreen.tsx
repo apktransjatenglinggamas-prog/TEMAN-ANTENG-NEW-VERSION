@@ -16,14 +16,17 @@ import {
   LIST_RIT,
   STORAGE_TIMER_KEY,
   bacaStorage,
+  fetchPramujasaPnpTurunAkhir,
   findOperasionalRecord,
   getAppsScriptJson,
+  getTerminalAkhirFromMasterRit,
   getTerminalAwalFromMasterRit,
   handleLogoutAbsensi,
   hasSavedIdPerjalanan,
   jamKeMenit,
   jamSekarangHHMM,
   markSavedIdPerjalanan,
+  normalKunciJS,
   normalisasiJamHHMM,
   pad2,
   postAppsScriptJson,
@@ -89,6 +92,14 @@ export function TimerScreen({
   const [sending, setSending] = useState(false);
   const [serverDuplicate, setServerDuplicate] = useState(false);
   const [serverConfirmedAbsent, setServerConfirmedAbsent] = useState(false);
+  const [loadingPramTurun, setLoadingPramTurun] = useState(false);
+  const [pramTurunInfo, setPramTurunInfo] = useState<{
+    found: boolean;
+    namaHalte?: string;
+    source?: string;
+  } | null>(null);
+  const [pramReloadTick, setPramReloadTick] = useState(0);
+  const turPnpManualRef = useRef(false);
 
   const idPerjalanan = useMemo(
     () =>
@@ -109,12 +120,37 @@ export function TimerScreen({
   const polaDariOperasional = (operasionalRecord?.polaOperasional || '').toUpperCase().trim();
   const pola = polaDariOperasional || 'REGULER';
 
+  const targetBusForRit = isCadangan && idPerjalananAsal.trim() ? idPerjalananAsal.trim() : lb;
+
+  const ritInfo = useMemo(() => {
+    const kunci = normalKunciJS(`${targetBusForRit}-${rit}`) || `${targetBusForRit}-${rit}`;
+    return masterRit[kunci] || masterRit[rit] || null;
+  }, [targetBusForRit, rit, masterRit]);
+
   const terminalAwal = useMemo(() => {
     const kunci = `${lb}-${rit}`;
     const info = masterRit[kunci] || masterRit[rit];
     if (info?.terminal) return info.terminal;
     return getTerminalAwalFromMasterRit(lb, rit);
   }, [lb, rit, masterRit]);
+
+  const terminalAkhir = useMemo(() => {
+    if (ritInfo?.terminalAkhir) return ritInfo.terminalAkhir;
+    if (terminalAwal) {
+      const up = terminalAwal.toUpperCase();
+      if (up.includes('BUKATEJA')) return 'BULUPITU';
+      if (up.includes('BULUPITU')) return 'BUKATEJA';
+    }
+    return getTerminalAkhirFromMasterRit(targetBusForRit, rit);
+  }, [ritInfo, terminalAwal, targetBusForRit, rit]);
+
+  const arahTimer = useMemo(() => {
+    const upAkhir = terminalAkhir.toUpperCase();
+    if (upAkhir.includes('BUKATEJA')) return 'BK';
+    if (upAkhir.includes('BULUPITU')) return 'BP';
+    if (ritInfo?.arah === 'BK' || ritInfo?.arah === 'BP') return ritInfo.arah;
+    return '';
+  }, [terminalAkhir, ritInfo]);
 
   const prevLbRef = useRef(lb);
 
@@ -195,6 +231,51 @@ export function TimerScreen({
     };
   }, [idPerjalanan]);
 
+  // Reset manual flag saat ID_PERJALANAN berubah agar kolom PNP Turun siap diisi otomatis
+  useEffect(() => {
+    turPnpManualRef.current = false;
+    setTurPnp('0');
+    setPramTurunInfo(null);
+  }, [idPerjalanan]);
+
+  // Ambil otomatis PNP Turun terakhir di halte terakhir dari database Pramujasa untuk ID_PERJALANAN yang sama
+  useEffect(() => {
+    let cancelled = false;
+    const ambilPnpTurunPramujasa = async () => {
+      setLoadingPramTurun(true);
+      const res = await fetchPramujasaPnpTurunAkhir(idPerjalanan, arahTimer, terminalAkhir);
+      if (cancelled) return;
+      setLoadingPramTurun(false);
+      if (res.found) {
+        setPramTurunInfo({
+          found: true,
+          namaHalte: res.namaHalte || res.idHalte || terminalAkhir,
+          source: res.source,
+        });
+        if (!turPnpManualRef.current) {
+          setTurPnp(String(res.pnpTurun));
+        }
+      } else {
+        setPramTurunInfo({ found: false });
+      }
+    };
+
+    void ambilPnpTurunPramujasa();
+
+    const onSync = () => {
+      if (!cancelled && !turPnpManualRef.current) {
+        void ambilPnpTurunPramujasa();
+      }
+    };
+    window.addEventListener('focus', onSync);
+    window.addEventListener('storage', onSync);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onSync);
+      window.removeEventListener('storage', onSync);
+    };
+  }, [idPerjalanan, arahTimer, terminalAkhir, pramReloadTick]);
+
   useEffect(() => {
     for (const r of riwayat) {
       if (r?.idPerjalanan && r.status !== 'GAGAL_KIRIM') {
@@ -223,6 +304,8 @@ export function TimerScreen({
 
   const handleCekUlangMaster = async () => {
     setReloadingMaster(true);
+    turPnpManualRef.current = false;
+    setPramReloadTick((v) => v + 1);
     await onReloadMaster();
     setReloadingMaster(false);
     showToast('Data Master Jadwal & Terminal diperbarui.', 'ok');
@@ -396,7 +479,9 @@ export function TimerScreen({
     setAktual(jamSekarangHHMM());
     setTotPnp('4');
     setTrPnp('0');
+    turPnpManualRef.current = false;
     setTurPnp('0');
+    setPramReloadTick((v) => v + 1);
     setKendala('-');
     setCatatan('');
     setLastWaMsg('');
@@ -641,10 +726,33 @@ export function TimerScreen({
                 type="number"
                 min={0}
                 value={turPnp}
-                onChange={(e) => setTurPnp(e.target.value)}
+                onChange={(e) => {
+                  turPnpManualRef.current = true;
+                  setTurPnp(e.target.value);
+                }}
                 className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] bg-white font-mono-num font-black text-center text-slate-900 shadow-xs"
               />
             </div>
+          </div>
+
+          <div className="text-[11px] font-semibold text-slate-600 -mt-2 px-1 flex items-center justify-between gap-2">
+            <span>
+              {loadingPramTurun
+                ? 'Memuat PNP Turun halte terakhir dari DB Pramujasa...'
+                : pramTurunInfo?.found
+                ? `PNP Turun otomatis dari DB Pramujasa (${pramTurunInfo.namaHalte || terminalAkhir || 'Halte Terakhir'})`
+                : `PNP Turun DB Pramujasa (${terminalAkhir || 'Halte Terakhir'}) belum tersedia`}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                turPnpManualRef.current = false;
+                setPramReloadTick((v) => v + 1);
+              }}
+              className="shrink-0 font-bold text-[#005ea6] hover:underline cursor-pointer"
+            >
+              Muat Ulang
+            </button>
           </div>
 
           <div>

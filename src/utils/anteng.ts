@@ -1869,6 +1869,249 @@ export function hitungRingkasanRitPram(
   };
 }
 
+export interface PramujasaTurunAkhirResult {
+  found: boolean;
+  pnpTurun: number;
+  idHalte?: string;
+  namaHalte?: string;
+  source: 'server' | 'local' | 'none';
+}
+
+interface RawPramDetailCandidate {
+  idHalte?: unknown;
+  ID_HALTE?: unknown;
+  namaHalte?: unknown;
+  NAMA_HALTE?: unknown;
+  pnpTurun?: unknown;
+  penumpangTurun?: unknown;
+  TOTAL_TURUN?: unknown;
+  totalTurun?: unknown;
+  PNP_TURUN?: unknown;
+  jamTiba?: unknown;
+  JAM_TIBA?: unknown;
+  waktuKirim?: unknown;
+  idDetail?: unknown;
+  ID_DETAIL?: unknown;
+  createdAt?: unknown;
+  CREATED_AT?: unknown;
+  updatedAt?: unknown;
+  UPDATED_AT?: unknown;
+}
+
+function parseDetailSortScore(
+  item: RawPramDetailCandidate,
+  orderWeight: number
+): { tsMs: number; jamMin: number; orderWeight: number } {
+  const idDet = String(item.idDetail ?? item.ID_DETAIL ?? '');
+  const mId = idDet.match(/(\d{10,13})/);
+  let tsMs = mId ? parseInt(mId[1], 10) || 0 : 0;
+
+  const tsRaw = String(
+    item.updatedAt ?? item.UPDATED_AT ?? item.createdAt ?? item.CREATED_AT ?? ''
+  ).trim();
+  if (!tsMs && tsRaw) {
+    const parsed = Date.parse(tsRaw.replace(' ', 'T'));
+    if (!isNaN(parsed)) tsMs = parsed;
+  }
+
+  const jamRaw = String(item.jamTiba ?? item.JAM_TIBA ?? item.waktuKirim ?? '').trim();
+  const jamMin = jamKeMenit(jamRaw) ?? -1;
+
+  return { tsMs, jamMin, orderWeight };
+}
+
+function compareScoreDesc(
+  a: { tsMs: number; jamMin: number; orderWeight: number },
+  b: { tsMs: number; jamMin: number; orderWeight: number }
+): number {
+  if (a.tsMs !== b.tsMs) return b.tsMs - a.tsMs;
+  if (a.jamMin !== b.jamMin) return b.jamMin - a.jamMin;
+  return b.orderWeight - a.orderWeight;
+}
+
+export function pickPramujasaTurunHalteAkhir(
+  items: RawPramDetailCandidate[],
+  arah?: string,
+  terminalAkhir?: string,
+  newestLastOrder = true
+): { pnpTurun: number; idHalte: string; namaHalte: string } | null {
+  if (!Array.isArray(items) || items.length === 0) return null;
+
+  const termUp = String(terminalAkhir || '').toUpperCase().trim();
+  const arahUp = String(arah || '').toUpperCase().trim();
+  const targetArah: 'BP' | 'BK' | '' =
+    termUp.includes('BULUPITU') || arahUp === 'BP'
+      ? 'BP'
+      : termUp.includes('BUKATEJA') || arahUp === 'BK'
+      ? 'BK'
+      : '';
+
+  const normalized = items.map((item, idx) => {
+    const idHalte = String(item.idHalte ?? item.ID_HALTE ?? '').toUpperCase().trim();
+    const namaHalte = String(item.namaHalte ?? item.NAMA_HALTE ?? '').trim();
+    const namaUp = namaHalte.toUpperCase();
+    const rawTurun =
+      item.pnpTurun ??
+      item.penumpangTurun ??
+      item.TOTAL_TURUN ??
+      item.totalTurun ??
+      item.PNP_TURUN;
+    const pnpTurun = Math.max(0, parseInt(String(rawTurun ?? 0), 10) || 0);
+    const orderWeight = newestLastOrder ? idx : items.length - idx;
+    return {
+      idHalte,
+      namaHalte,
+      namaUp,
+      pnpTurun,
+      score: parseDetailSortScore(item, orderWeight),
+    };
+  });
+
+  const pickBest = (list: typeof normalized) => {
+    if (list.length === 0) return null;
+    const sorted = list.slice().sort((a, b) => compareScoreDesc(a.score, b.score));
+    return sorted[0];
+  };
+
+  if (targetArah === 'BK') {
+    const matchBk = normalized.filter(
+      (x) => x.idHalte === 'HT24' || x.namaUp.includes('BUKATEJA')
+    );
+    const bestBk = pickBest(matchBk);
+    if (bestBk) {
+      return {
+        pnpTurun: bestBk.pnpTurun,
+        idHalte: bestBk.idHalte,
+        namaHalte: bestBk.namaHalte || 'TERMINAL BUKATEJA',
+      };
+    }
+  } else if (targetArah === 'BP') {
+    const matchBp = normalized.filter(
+      (x) => x.idHalte === 'HT01' || x.namaUp.includes('BULUPITU')
+    );
+    const bestBp = pickBest(matchBp);
+    if (bestBp) {
+      return {
+        pnpTurun: bestBp.pnpTurun,
+        idHalte: bestBp.idHalte,
+        namaHalte: bestBp.namaHalte || 'TERMINAL BULUPITU',
+      };
+    }
+    const matchHt66 = normalized.filter((x) => x.idHalte === 'HT66');
+    const bestHt66 = pickBest(matchHt66);
+    if (bestHt66) {
+      return {
+        pnpTurun: bestHt66.pnpTurun,
+        idHalte: bestHt66.idHalte,
+        namaHalte: bestHt66.namaHalte || 'HT66',
+      };
+    }
+  }
+
+  const bestFallback = pickBest(normalized);
+  if (!bestFallback) return null;
+  return {
+    pnpTurun: bestFallback.pnpTurun,
+    idHalte: bestFallback.idHalte,
+    namaHalte: bestFallback.namaHalte,
+  };
+}
+
+export async function fetchPramujasaPnpTurunAkhir(
+  idPerjalanan: string,
+  arah?: string,
+  terminalAkhir?: string
+): Promise<PramujasaTurunAkhirResult> {
+  const idClean = String(idPerjalanan || '').trim();
+  const idUp = idClean.toUpperCase();
+  if (!idClean) {
+    return { found: false, pnpTurun: 0, source: 'none' };
+  }
+
+  const arahParam = String(arah || '').trim();
+  const termParam = String(terminalAkhir || '').trim();
+
+  if (API_PRAMUJASA) {
+    try {
+      const url =
+        `${API_PRAMUJASA}?action=getPnpTurunAkhir` +
+        `&id_perjalanan=${encodeURIComponent(idClean)}` +
+        `&idPerjalanan=${encodeURIComponent(idClean)}` +
+        (arahParam ? `&arah=${encodeURIComponent(arahParam)}` : '') +
+        (termParam ? `&terminal_akhir=${encodeURIComponent(termParam)}` : '') +
+        `&t=${Date.now()}`;
+      const res = await getAppsScriptJson<Record<string, unknown>>(url, 8000);
+
+      if (res && res.tidakKetemu !== true && res.found !== false && !res.error) {
+        const directRaw =
+          res.pnpTurun ??
+          res.pnp_turun ??
+          res.turunHalteAkhir ??
+          res.totalTurunAkhir ??
+          res.TOTAL_TURUN;
+        if (
+          directRaw !== undefined &&
+          directRaw !== null &&
+          String(directRaw).trim() !== '' &&
+          !isNaN(Number(directRaw))
+        ) {
+          return {
+            found: true,
+            pnpTurun: Math.max(0, Math.round(Number(directRaw)) || 0),
+            idHalte: String(res.idHalte ?? res.ID_HALTE ?? '').trim() || undefined,
+            namaHalte: String(res.namaHalte ?? res.NAMA_HALTE ?? '').trim() || undefined,
+            source: 'server',
+          };
+        }
+
+        const listCand = res.detailList ?? res.details ?? res.rows ?? res.data;
+        if (Array.isArray(listCand) && listCand.length > 0) {
+          const picked = pickPramujasaTurunHalteAkhir(
+            listCand as RawPramDetailCandidate[],
+            arahParam,
+            termParam,
+            true
+          );
+          if (picked) {
+            return {
+              found: true,
+              pnpTurun: picked.pnpTurun,
+              idHalte: picked.idHalte || undefined,
+              namaHalte: picked.namaHalte || undefined,
+              source: 'server',
+            };
+          }
+        }
+      }
+    } catch {
+      // fallback to local storage below
+    }
+  }
+
+  const localList = bacaStorage<PramujasaRecord>(STORAGE_PRAM_KEY).filter(
+    (item) => item && String(item.idPerjalanan || '').toUpperCase().trim() === idUp
+  );
+  if (localList.length > 0) {
+    const picked = pickPramujasaTurunHalteAkhir(
+      localList as unknown as RawPramDetailCandidate[],
+      arahParam,
+      termParam,
+      false
+    );
+    if (picked) {
+      return {
+        found: true,
+        pnpTurun: picked.pnpTurun,
+        idHalte: picked.idHalte || undefined,
+        namaHalte: picked.namaHalte || undefined,
+        source: 'local',
+      };
+    }
+  }
+
+  return { found: false, pnpTurun: 0, source: 'none' };
+}
+
 export function kompresGambarFile(
   file: File,
   maxDim = 360,

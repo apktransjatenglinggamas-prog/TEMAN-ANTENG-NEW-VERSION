@@ -7,7 +7,6 @@
 // KL1: tombol LIHAT KL1 -> tampil persis seperti Sheet KL 1 FIX, otomatis Landscape + langsung siap print (window.print).
 import { ChangeEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   Bus,
   Camera,
   ChevronDown,
@@ -58,7 +57,6 @@ import {
   tulisStorage,
   getTerminalAkhirFromMasterRit,
 } from '../utils/anteng';
-import { BrandLogo } from './BrandLogo';
 import { LogoutModal } from './LogoutModal';
 import { ModuleBottomBar } from './ModuleBottomBar';
 import { ModuleCornerDecor, ModuleHeader } from './ModuleHeader';
@@ -1938,11 +1936,11 @@ export function KasirScreen({
             ? matriks.manualRp
             : emptyKategoriCounts();
     return (
-      <div className="border-2 border-slate-700 rounded-2xl overflow-hidden">
+      <div className="border-2 border-slate-300 rounded-2xl overflow-hidden bg-white">
         <button
           type="button"
           onClick={onToggle}
-          className={`w-full px-3 py-2 text-sm font-extrabold text-center flex justify-between items-center gap-2 cursor-pointer ${headClass}`}
+          className={`w-full px-3 py-2.5 text-sm font-extrabold text-center flex justify-between items-center gap-2 cursor-pointer ${headClass}`}
         >
           <span>{judul}</span>
           <span className="flex items-center gap-2 text-xs font-extrabold shrink-0">
@@ -1951,12 +1949,12 @@ export function KasirScreen({
           </span>
         </button>
         {terbuka && (
-          <div className="p-2.5 space-y-2 bg-slate-950">
+          <div className="p-2.5 space-y-2 bg-slate-50">
             {KATEGORI_LIST.map((kat) => (
-              <div key={kat.key} className="bg-slate-900 border border-slate-700 rounded-xl p-2.5">
-                <div className="flex justify-between items-center text-sm font-extrabold text-slate-100 mb-2">
+              <div key={kat.key} className="bg-white border border-slate-200 rounded-xl p-2.5">
+                <div className="flex justify-between items-center text-sm font-extrabold text-slate-900 mb-2">
                   <span>{kat.label}</span>
-                  <span className="text-xs font-mono-num text-slate-400">
+                  <span className="text-xs font-mono-num text-slate-500">
                     Tarif: {formatRupiah(jenis === 'ppt' ? 0 : kat.tarif)}
                   </span>
                 </div>
@@ -1965,19 +1963,19 @@ export function KasirScreen({
                     <div className="grid grid-cols-3 gap-2">
                       {([['qris', 'QRIS', qrisPnp], ['tap', 'TAP', tapPnp], ['siAnteng', 'SI ANTENG', siAntengPnp]] as const).map(([sub, labelSub, stateSub]) => (
                         <div key={sub}>
-                          <label className="block text-[11px] font-extrabold text-slate-300 mb-1 text-center">{labelSub}</label>
+                          <label className="block text-[11px] font-extrabold text-slate-700 mb-1 text-center">{labelSub}</label>
                           <input
                             type="number"
                             min={0}
                             placeholder="0"
                             value={stateSub[kat.key] || ''}
                             onChange={(e) => updatePnp(sub, kat.key, e.target.value)}
-                            className="w-full px-2 py-2 rounded-xl border-2 border-slate-600 bg-slate-950 text-slate-100 font-mono-num font-extrabold text-center text-sm"
+                            className="w-full px-2 py-2 rounded-xl border-2 border-[#005ea6] bg-white text-slate-900 font-mono-num font-extrabold text-center text-sm"
                           />
                         </div>
                       ))}
                     </div>
-                    <div className="mt-2 flex justify-between items-center bg-sky-950/60 border border-sky-800/60 rounded-lg px-2 py-1.5 text-xs font-extrabold text-sky-200">
+                    <div className="mt-2 flex justify-between items-center bg-sky-50 border border-sky-200 rounded-lg px-2 py-1.5 text-xs font-extrabold text-sky-900">
                       <span>Non-Tunai {kat.label} (QRIS+TAP+SI ANTENG)</span>
                       <span className="font-mono-num">{nonTunaiPnp[kat.key] || 0} org · {formatRupiah(matriks.nonTunaiRp[kat.key] || 0)}</span>
                     </div>
@@ -1985,7 +1983,7 @@ export function KasirScreen({
                 ) : (
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] font-extrabold text-slate-300 mb-1">
+                      <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
                         Jumlah Pnp {judul.replace('PNP ', '')}
                       </label>
                       <input
@@ -1994,18 +1992,18 @@ export function KasirScreen({
                         placeholder="0"
                         value={pnpState[kat.key] || ''}
                         onChange={(e) => updatePnp(jenis, kat.key, e.target.value)}
-                        className={`w-full px-2 py-2 rounded-xl border-2 border-slate-600 bg-slate-950 text-slate-100 font-mono-num font-extrabold text-center text-sm ${inputClass}`}
+                        className={`w-full px-2 py-2 rounded-xl border-2 border-[#005ea6] bg-white text-slate-900 font-mono-num font-extrabold text-center text-sm ${inputClass}`}
                       />
                     </div>
                     <div>
-                      <span className="block text-[10px] font-bold text-slate-400 mb-0.5">
+                      <span className="block text-[10px] font-bold text-slate-600 mb-0.5">
                         Setoran {judul.replace('PNP ', '')}
                       </span>
                       <input
                         type="text"
                         readOnly
                         value={formatRupiah(rpState[kat.key])}
-                        className="w-full px-2 py-1.5 rounded-lg border-2 border-emerald-700 bg-emerald-950/50 font-mono-num font-extrabold text-center text-xs text-emerald-300"
+                        className="w-full px-2 py-1.5 rounded-lg border-2 border-emerald-500 bg-emerald-50 font-mono-num font-extrabold text-center text-xs text-emerald-800"
                       />
                     </div>
                   </div>
@@ -2160,25 +2158,27 @@ export function KasirScreen({
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 pb-10">
+    <div className="relative min-h-screen bg-slate-50 pb-28 overflow-x-hidden [color-scheme:light]">
+      <ModuleCornerDecor />
+
       {showSavePrintConfirm && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-slate-900 text-slate-100 rounded-2xl max-w-sm w-full p-5 shadow-xl border-2 border-slate-700 text-center space-y-3">
-            <p className="text-sm font-extrabold text-emerald-400">
+          <div className="bg-white text-slate-900 rounded-2xl max-w-sm w-full p-5 shadow-xl border-2 border-[#005ea6] text-center space-y-3">
+            <p className="text-sm font-extrabold text-emerald-700">
               Data transaksi &amp; PDF simulasi tersimpan ke storage lokal
             </p>
-            <p className="text-base font-extrabold text-white">
+            <p className="text-base font-extrabold text-slate-900">
               Apakah akan lanjut mencetak?
             </p>
             <div className="flex gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => setShowSavePrintConfirm(false)}
-                className="flex-1 py-3 rounded-xl border-2 border-slate-700 bg-slate-950 text-slate-200 font-extrabold cursor-pointer hover:bg-slate-800"
+                className="flex-1 py-3 rounded-xl border-2 border-slate-300 bg-slate-100 text-slate-800 font-extrabold cursor-pointer hover:bg-slate-200"
               >
                 TIDAK
               </button>
@@ -2202,37 +2202,14 @@ export function KasirScreen({
         </div>
       )}
 
-      <div className="max-w-xl mx-auto bg-slate-950 text-slate-100 min-h-screen shadow-sm border-x border-slate-800 flex flex-col">
-        {/* Header */}
-        <div className="bg-gradient-to-br from-violet-600 to-violet-800 text-white p-5 rounded-b-3xl flex items-center gap-4 relative shadow-sm">
-          <BrandLogo className="w-16 h-16 p-1 border-2 border-white/80" />
-          <div className="pr-10">
-            <h2 className="text-xl font-extrabold leading-tight">Selamat Bekerja {petugasNama}</h2>
-            <p className="text-sm text-white/90 font-medium">
-              Isi data setoran &amp; rekonsiliasi dengan teliti ya!
-            </p>
-          </div>
-          <div className="absolute top-3 right-3 flex flex-col gap-1">
-            <button
-              type="button"
-              onClick={onBackToLogin}
-              className="w-10 h-10 rounded-full bg-slate-900/90 text-white flex items-center justify-center hover:bg-slate-900 cursor-pointer shadow"
-              aria-label="Kembali ke Menu Utama"
-              title="Kembali ke Menu Utama"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowLogoutModal(true)}
-              className="w-10 h-10 rounded-full bg-red-800 text-white flex items-center justify-center hover:bg-red-900 cursor-pointer shadow text-[10px] font-bold"
-              aria-label="Keluar / Logout"
-              title="Keluar / Logout"
-            >
-              OUT
-            </button>
-          </div>
-        </div>
+      <div className="relative z-10 max-w-xl mx-auto min-h-screen flex flex-col">
+        {/* Header Biru + Subheader */}
+        <ModuleHeader
+          petugasNama={petugasNama}
+          roleTitle="Petugas Admin Kasir"
+          keterangan="Isi data setoran & rekonsiliasi dengan teliti ya!"
+          onBackToLogin={onBackToLogin}
+        />
 
         {showLogoutModal && (
           <LogoutModal
@@ -2248,31 +2225,26 @@ export function KasirScreen({
           />
         )}
 
-        <div className="p-5 space-y-4">
-          <div className="text-center">
-            <h3 className="text-2xl font-extrabold text-white">{petugasNama}</h3>
-            <p className="text-sm font-bold text-slate-400">Petugas Admin Kasir</p>
-          </div>
-
+        <div className="p-4 sm:p-5 space-y-4">
           <div>
-            <label className="block text-xs font-extrabold uppercase text-slate-300 mb-1">
+            <label className="block text-xs font-black uppercase tracking-wider text-slate-800 mb-1.5">
               Tanggal Operasional
             </label>
             <input
               type="date"
               value={tanggal}
               readOnly
-              className="w-full px-3 py-3 rounded-xl border-2 border-slate-700 bg-slate-800 text-slate-200 font-bold text-center text-lg"
+              className="w-full px-3 py-3 rounded-2xl border-2 border-[#005ea6] bg-white text-slate-900 font-black text-center text-xl shadow-xs"
             />
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
             <div>
-              <label className="block text-xs font-extrabold text-slate-300 mb-1">Koridor</label>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">Koridor</label>
               <select
                 value={koridor}
                 onChange={(e) => setKoridor(e.target.value)}
-                className="w-full px-2 py-3 rounded-xl border-2 border-slate-700 font-bold text-center bg-slate-900 text-slate-100"
+                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
               >
                 {LIST_KORIDOR.map((c) => (
                   <option key={c} value={c}>
@@ -2282,11 +2254,11 @@ export function KasirScreen({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-slate-300 mb-1">No. Lambung</label>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">No. Lambung</label>
               <select
                 value={lb}
                 onChange={(e) => setLb(e.target.value)}
-                className="w-full px-2 py-3 rounded-xl border-2 border-slate-700 font-bold text-center bg-slate-900 text-slate-100"
+                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
               >
                 {LIST_LB.map((c) => (
                   <option key={c} value={c}>
@@ -2297,11 +2269,11 @@ export function KasirScreen({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-slate-300 mb-1">Rit Ke</label>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">Rit Ke</label>
               <select
                 value={rit}
                 onChange={(e) => handleRitChange(e.target.value)}
-                className="w-full px-2 py-3 rounded-xl border-2 border-slate-700 font-bold text-center bg-slate-900 text-slate-100"
+                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
               >
                 {LIST_RIT.map((c) => (
                   <option key={c} value={c}>
@@ -2311,11 +2283,11 @@ export function KasirScreen({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-slate-300 mb-1">Shift</label>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">Shift</label>
               <select
                 value={shift}
                 onChange={(e) => setShift(e.target.value)}
-                className="w-full px-2 py-3 rounded-xl border-2 border-slate-700 font-bold text-center bg-slate-900 text-slate-100"
+                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
               >
                 <option value="SHIFT 1">Shift 1</option>
                 <option value="SHIFT 2">Shift 2</option>
@@ -2324,19 +2296,19 @@ export function KasirScreen({
           </div>
 
           {tampilPanelCadangan && (
-            <div className="rounded-2xl border-2 border-amber-700/70 bg-slate-900 p-3.5 space-y-2.5">
-              <p className="font-extrabold text-amber-300">🚌 ARMADA CADANGAN AKTIF — {lb}</p>
-              <p className="text-xs text-amber-200/90">Bus ini menggantikan bus reguler. Lengkapi keterangan pengganti di bawah.</p>
+            <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-3.5 space-y-2.5">
+              <p className="font-extrabold text-amber-900">🚌 ARMADA CADANGAN AKTIF — {lb}</p>
+              <p className="text-xs text-amber-800">Bus ini menggantikan bus reguler. Lengkapi keterangan pengganti di bawah.</p>
               <div>
-                <label className="block text-xs font-extrabold text-slate-300 mb-1">Status Perjalanan</label>
-                <select value={statusPerjalanan} onChange={(e) => setStatusPerjalanan(e.target.value)} className="w-full px-2 py-3 rounded-xl border-2 border-slate-700 font-bold text-center bg-slate-950 text-slate-100">
+                <label className="block text-xs font-extrabold text-slate-700 mb-1">Status Perjalanan</label>
+                <select value={statusPerjalanan} onChange={(e) => setStatusPerjalanan(e.target.value)} className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white text-slate-900">
                   <option value="PENGGANTI">PENGGANTI</option>
                   <option value="LANJUTAN_SETELAH_PERBAIKAN">LANJUTAN_SETELAH_PERBAIKAN</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-extrabold text-slate-300 mb-1">Menggantikan No. Lambung (Bus Reguler)</label>
-                <select value={idPerjalananAsal} onChange={(e) => setIdPerjalananAsal(e.target.value)} className="w-full px-2 py-3 rounded-xl border-2 border-slate-700 font-bold text-center bg-slate-950 text-slate-100">
+                <label className="block text-xs font-extrabold text-slate-700 mb-1">Menggantikan No. Lambung (Bus Reguler)</label>
+                <select value={idPerjalananAsal} onChange={(e) => setIdPerjalananAsal(e.target.value)} className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white text-slate-900">
                   <option value="">-- Pilih No. Lambung yang Diganti --</option>
                   {LIST_LB.filter((b) => b !== 'LBC01' && b !== 'LBCO1').map((b) => (
                     <option key={b} value={b}>{b}</option>
@@ -2345,50 +2317,50 @@ export function KasirScreen({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-extrabold text-slate-300 mb-1">Titik Ganti</label>
-                  <select value={titikGanti} onChange={(e) => setTitikGanti(e.target.value)} className="w-full px-2 py-3 rounded-xl border-2 border-slate-700 font-bold text-center bg-slate-950 text-slate-100">
+                  <label className="block text-xs font-extrabold text-slate-700 mb-1">Titik Ganti</label>
+                  <select value={titikGanti} onChange={(e) => setTitikGanti(e.target.value)} className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white text-slate-900">
                     <option value="TERMINAL_AWAL">TERMINAL_AWAL</option>
                     <option value="TENGAH_JALAN">TENGAH_JALAN</option>
                     <option value="AKHIR_RIT">AKHIR_RIT</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-extrabold text-slate-300 mb-1">Halte Titik Ganti</label>
-                  <input type="text" placeholder="Nama halte (jika tengah jalan)" value={halteTitikGanti} onChange={(e) => setHalteTitikGanti(e.target.value)} className="w-full px-3 py-3 rounded-xl border-2 border-slate-700 bg-slate-950 text-slate-100 font-bold text-center" />
+                  <label className="block text-xs font-extrabold text-slate-700 mb-1">Halte Titik Ganti</label>
+                  <input type="text" placeholder="Nama halte (jika tengah jalan)" value={halteTitikGanti} onChange={(e) => setHalteTitikGanti(e.target.value)} className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-white text-slate-900 font-bold text-center" />
                 </div>
               </div>
             </div>
           )}
 
           {lb === 'PPT' ? (
-            <div className="rounded-2xl border-2 border-violet-700/70 bg-slate-900 p-3.5 text-center space-y-1.5">
-              <p className="text-xs font-extrabold text-violet-300 uppercase">✨ PPT HALTE (TIDAK MELEKAT PADA ARMADA)</p>
-              <div className="text-sm font-extrabold text-white">
+            <div className="rounded-2xl border-2 border-[#005ea6] bg-sky-50 p-3.5 text-center space-y-1.5">
+              <p className="text-xs font-extrabold text-[#005ea6] uppercase">✨ PPT HALTE (TIDAK MELEKAT PADA ARMADA)</p>
+              <div className="text-sm font-extrabold text-slate-900">
                 Nama Petugas: {petugasNama} · {shift}
               </div>
-              <p className="text-[11px] font-semibold text-violet-300/80">
+              <p className="text-[11px] font-semibold text-slate-600">
                 Kolom ID_Perjalanan dinonaktifkan karena PPT bersifat mandiri per halte.
               </p>
             </div>
           ) : (
             <div>
-              <label className="block text-xs font-extrabold text-center text-slate-300 mb-1">
+              <label className="block text-xs font-black text-center text-slate-800 mb-1.5">
                 ID_PERJALANAN
               </label>
               <input
                 type="text"
                 value={idPerjalanan}
                 readOnly
-                className="w-full px-3 py-3 rounded-xl border-2 border-violet-600 bg-slate-900 font-mono-num font-extrabold text-center text-violet-200 text-lg"
+                className="w-full px-3 py-3 rounded-2xl border-2 border-[#005ea6] bg-sky-50 font-mono-num font-black text-center text-slate-900 text-base shadow-xs"
               />
               {existingValidRecord && (
-                <div className="mt-2 rounded-xl border-2 border-red-700/70 bg-red-950/50 px-3 py-2 text-center text-xs font-extrabold text-red-300">
+                <div className="mt-2 rounded-xl border-2 border-red-300 bg-red-50 px-3 py-2 text-center text-xs font-extrabold text-red-800">
                   ID_PERJALANAN SUDAH ADA ({idPerjalanan})
                 </div>
               )}
-              <div className="mt-2 w-full px-3 py-3 rounded-xl border-2 border-slate-700 bg-slate-900 text-center">
-                <span className="text-xs font-extrabold text-violet-300">PRAMUJASA BERTUGAS: </span>
-                <span className="text-sm font-extrabold text-white">
+              <div className="mt-2 w-full px-3 py-3 rounded-2xl border-2 border-[#005ea6] bg-white text-center shadow-xs">
+                <span className="text-xs font-extrabold text-[#005ea6]">PRAMUJASA BERTUGAS: </span>
+                <span className="text-sm font-extrabold text-slate-900">
                   {pramujasaKL1Loading
                     ? 'Mengambil...'
                     : pramujasaKL1
@@ -2400,10 +2372,10 @@ export function KasirScreen({
           )}
 
           {/* Matriks Setoran Per Kategori */}
-          <div className="bg-slate-900 border-2 border-slate-700 rounded-2xl p-3.5 space-y-2.5">
+          <div className="bg-white border-2 border-slate-300 rounded-2xl p-3.5 space-y-2.5 shadow-xs">
             <div className="text-center">
-              <h4 className="text-sm font-extrabold text-white">SETORAN PER KATEGORI (RP)</h4>
-              <p className="text-xs font-semibold text-slate-400 mt-0.5">
+              <h4 className="text-sm font-extrabold text-slate-900">SETORAN PER KATEGORI (RP)</h4>
+              <p className="text-xs font-semibold text-slate-500 mt-0.5">
                 Isi jumlah penumpang per kategori; nominal setoran (Rp) dihitung otomatis
               </p>
             </div>
@@ -2411,9 +2383,9 @@ export function KasirScreen({
             {renderBlokJenis('tunai', 'PNP TUNAI', 'bg-emerald-600 text-white', '', matriks.subTunaiPnp, matriks.subTunaiRp, openJenis.tunai, () => toggleJenis('tunai'))}
             {renderBlokJenis('nonTunai', 'PNP NON-TUNAI', 'bg-sky-600 text-white', '', matriks.subNonTunaiPnp, matriks.subNonTunaiRp, openJenis.nonTunai, () => toggleJenis('nonTunai'))}
             {renderBlokJenis('manual', 'PNP MANUAL', 'bg-amber-500 text-white', '', matriks.subManualPnp, matriks.subManualRp, openJenis.manual, () => toggleJenis('manual'))}
-            {lb !== 'PPT' && renderBlokJenis('ppt', 'PNP PPT', 'bg-violet-600 text-white', '', matriks.subPptPnp, 0, openJenis.ppt, () => toggleJenis('ppt'))}
+            {lb !== 'PPT' && renderBlokJenis('ppt', 'PNP PPT', 'bg-[#005ea6] text-white', '', matriks.subPptPnp, 0, openJenis.ppt, () => toggleJenis('ppt'))}
 
-            <div className="bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs font-extrabold text-slate-200 space-y-1">
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs font-extrabold text-blue-950 space-y-1">
               <div className="flex justify-between">
                 <span>Subtotal Pnp Tunai:</span>
                 <span className="font-mono-num">{matriks.subTunaiPnp} org</span>
@@ -2422,7 +2394,7 @@ export function KasirScreen({
                 <span>Subtotal Setoran Tunai:</span>
                 <span className="font-mono-num">{formatRupiah(matriks.subTunaiRp)}</span>
               </div>
-              <div className="flex justify-between pt-1 border-t border-slate-800">
+              <div className="flex justify-between pt-1 border-t border-blue-200">
                 <span>Subtotal Pnp Non-Tunai:</span>
                 <span className="font-mono-num">{matriks.subNonTunaiPnp} org</span>
               </div>
@@ -2430,7 +2402,7 @@ export function KasirScreen({
                 <span>Subtotal Setoran Non-Tunai:</span>
                 <span className="font-mono-num">{formatRupiah(matriks.subNonTunaiRp)}</span>
               </div>
-              <div className="flex justify-between pt-1 border-t border-slate-800">
+              <div className="flex justify-between pt-1 border-t border-blue-200">
                 <span>Subtotal Pnp Manual:</span>
                 <span className="font-mono-num">{matriks.subManualPnp} org</span>
               </div>
@@ -2438,7 +2410,7 @@ export function KasirScreen({
                 <span>Subtotal Setoran Manual:</span>
                 <span className="font-mono-num">{formatRupiah(matriks.subManualRp)}</span>
               </div>
-              <div className="flex justify-between pt-1 border-t border-slate-800">
+              <div className="flex justify-between pt-1 border-t border-blue-200">
                 <span>Subtotal Pnp PPT (tidak masuk setoran):</span>
                 <span className="font-mono-num">{matriks.subPptPnp} org</span>
               </div>
@@ -2447,65 +2419,65 @@ export function KasirScreen({
 
           <div className="grid grid-cols-3 gap-2">
             <div>
-              <label className="block text-xs font-extrabold text-slate-300 mb-1">
+              <label className="block text-xs font-extrabold text-slate-700 mb-1">
                 Setoran Tunai (Rp)
               </label>
               <input
                 type="text"
                 readOnly
                 value={formatRupiah(matriks.subTunaiRp)}
-                className="w-full px-3 py-3 rounded-xl border-2 border-emerald-700 bg-slate-900 font-mono-num font-extrabold text-center text-emerald-300"
+                className="w-full px-2 sm:px-3 py-3 rounded-2xl border-2 border-emerald-500 bg-emerald-50 font-mono-num font-extrabold text-center text-emerald-800 text-xs sm:text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-slate-300 mb-1">
+              <label className="block text-xs font-extrabold text-slate-700 mb-1">
                 Setoran Non-Tunai (Rp)
               </label>
               <input
                 type="text"
                 readOnly
                 value={formatRupiah(matriks.subNonTunaiRp)}
-                className="w-full px-3 py-3 rounded-xl border-2 border-emerald-700 bg-slate-900 font-mono-num font-extrabold text-center text-emerald-300"
+                className="w-full px-2 sm:px-3 py-3 rounded-2xl border-2 border-emerald-500 bg-emerald-50 font-mono-num font-extrabold text-center text-emerald-800 text-xs sm:text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-slate-300 mb-1">
+              <label className="block text-xs font-extrabold text-slate-700 mb-1">
                 Setoran Manual (Rp)
               </label>
               <input
                 type="text"
                 readOnly
                 value={formatRupiah(matriks.subManualRp)}
-                className="w-full px-3 py-3 rounded-xl border-2 border-emerald-700 bg-slate-900 font-mono-num font-extrabold text-center text-emerald-300"
+                className="w-full px-2 sm:px-3 py-3 rounded-2xl border-2 border-emerald-500 bg-emerald-50 font-mono-num font-extrabold text-center text-emerald-800 text-xs sm:text-sm"
               />
             </div>
           </div>
 
-          <div className="bg-slate-900 border-2 border-slate-700 rounded-2xl p-3.5 text-sm space-y-1">
-            <div className="flex justify-between font-bold text-slate-300">
+          <div className="bg-white border-2 border-slate-300 rounded-2xl p-3.5 text-sm space-y-1 shadow-xs">
+            <div className="flex justify-between font-bold text-slate-600">
               <span>Total Penumpang Terangkut</span>
-              <span className="font-mono-num font-extrabold text-white">
+              <span className="font-mono-num font-extrabold text-slate-900">
                 {matriks.totalPnp} org
               </span>
             </div>
-            <div className="flex justify-between font-bold text-slate-300">
+            <div className="flex justify-between font-bold text-slate-600">
               <span>Total Setoran (Tunai + Non-Tunai + Manual)</span>
-              <span className="font-mono-num font-extrabold text-white">
+              <span className="font-mono-num font-extrabold text-slate-900">
                 {formatRupiah(matriks.totalSetoran)}
               </span>
             </div>
-            <div className="flex justify-between font-bold text-slate-300">
+            <div className="flex justify-between font-bold text-slate-600">
               <span>Total Pnp PPT (terpisah, tidak masuk setoran)</span>
-              <span className="font-mono-num font-extrabold text-white">
+              <span className="font-mono-num font-extrabold text-slate-900">
                 {matriks.subPptPnp} org
               </span>
             </div>
-            <div className="mt-2 p-2.5 rounded-xl bg-emerald-950/70 border border-emerald-700 text-emerald-300 text-center font-extrabold text-xs">
+            <div className="mt-2 p-2.5 rounded-xl bg-emerald-100 border border-emerald-400 text-emerald-900 text-center font-extrabold text-xs">
               TOTAL SETORAN OTOMATIS: {formatRupiah(matriks.totalSetoran)} ({matriks.totalPnp} ORG)
             </div>
           </div>
           <div>
-            <label className="block text-xs font-extrabold text-slate-300 mb-1">
+            <label className="block text-xs font-extrabold text-slate-700 mb-1">
               Keterangan (Opsional)
             </label>
             <input
@@ -2513,7 +2485,7 @@ export function KasirScreen({
               placeholder="Catatan kasir / rekonsiliasi..."
               value={ket}
               onChange={(e) => setKet(e.target.value)}
-              className="w-full px-3 py-3 rounded-xl border-2 border-slate-700 bg-slate-900 text-slate-100 font-bold text-sm"
+              className="w-full px-3 py-3 rounded-2xl border-2 border-[#005ea6] bg-white text-slate-900 font-bold text-sm shadow-xs"
             />
           </div>
 
@@ -2566,49 +2538,49 @@ export function KasirScreen({
           </div>
 
           {/* 1. SETORAN HARI INI */}
-          <div className="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-2xl p-4 shadow-md space-y-3.5 border border-slate-700">
+          <div className="bg-white text-slate-900 rounded-2xl p-4 shadow-sm space-y-3.5 border-2 border-slate-300">
             <button
               type="button"
               onClick={() => setShowSetoranHariIni((v) => !v)}
-              className="w-full flex flex-wrap justify-between items-center gap-2 border-b border-slate-700 pb-2.5 cursor-pointer text-left"
+              className="w-full flex flex-wrap justify-between items-center gap-2 border-b border-slate-200 pb-2.5 cursor-pointer text-left"
             >
               <span className="flex items-center gap-2">
-                <Wallet className="w-5 h-5 text-emerald-400" />
-                <span className="font-extrabold text-base tracking-wide text-white">
+                <Wallet className="w-5 h-5 text-emerald-600" />
+                <span className="font-extrabold text-base tracking-wide text-slate-900">
                   SETORAN HARI INI
                 </span>
-                <span className="text-emerald-300 text-sm font-bold">
+                <span className="text-emerald-600 text-sm font-bold">
                   {showSetoranHariIni ? '▲' : '▼'}
                 </span>
               </span>
-              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-slate-700 text-slate-200">
+              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
                 {tanggal}
               </span>
             </button>
             {showSetoranHariIni && (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-800/90 p-3 rounded-xl border border-slate-700">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
                   <div>
-                    <label className="block text-[11px] font-extrabold text-slate-300 mb-1">
+                    <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
                       Terminal Akhir:
                     </label>
                     <select
                       value={selectedSetoranTerminal}
                       onChange={(e) => setSelectedSetoranTerminal(e.target.value)}
-                      className="w-full h-10 px-3 bg-slate-900 border border-slate-600 rounded-lg text-xs font-bold text-white focus:border-emerald-400 focus:outline-none"
+                      className="w-full h-10 px-3 bg-white border-2 border-[#005ea6] rounded-xl text-xs font-bold text-slate-900 focus:outline-none"
                     >
                       <option value="Bukateja">Bukateja</option>
                       <option value="Bulupitu">Bulupitu</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-extrabold text-slate-300 mb-1">
+                    <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
                       Shift:
                     </label>
                     <select
                       value={selectedSetoranShift}
                       onChange={(e) => setSelectedSetoranShift(e.target.value)}
-                      className="w-full h-10 px-3 bg-slate-900 border border-slate-600 rounded-lg text-xs font-bold text-white focus:border-emerald-400 focus:outline-none"
+                      className="w-full h-10 px-3 bg-white border-2 border-[#005ea6] rounded-xl text-xs font-bold text-slate-900 focus:outline-none"
                     >
                       <option value="Shift 1">Shift 1 (Rit 1 - 4)</option>
                       <option value="Shift 2">Shift 2 (Rit 5 - 8)</option>
@@ -2616,16 +2588,16 @@ export function KasirScreen({
                   </div>
                 </div>
 
-                <div className="bg-slate-900/90 border-2 border-emerald-500/50 rounded-2xl p-4 space-y-3">
-                  <div className="text-center pb-2 border-b border-slate-800">
-                    <div className="text-xs font-extrabold text-emerald-400 tracking-wider">
+                <div className="bg-emerald-50 border-2 border-emerald-400 rounded-2xl p-4 space-y-3">
+                  <div className="text-center pb-2 border-b border-emerald-200">
+                    <div className="text-xs font-extrabold text-emerald-800 tracking-wider">
                       SETORAN HARI INI - {selectedSetoranTerminal.toUpperCase()} - {selectedSetoranShift.toUpperCase()}
                     </div>
-                    <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400 font-mono-num mt-1">
+                    <div className="text-2xl sm:text-3xl font-extrabold text-emerald-700 font-mono-num mt-1">
                       {formatRupiah(setoranHariIniBreakdown.totalRp)}
                     </div>
-                    <div className="text-xs font-bold text-slate-300 mt-1 flex items-center justify-center gap-1.5 flex-wrap">
-                      <Users className="w-3.5 h-3.5 text-emerald-400" />
+                    <div className="text-xs font-bold text-slate-700 mt-1 flex items-center justify-center gap-1.5 flex-wrap">
+                      <Users className="w-3.5 h-3.5 text-emerald-600" />
                       <span>{setoranHariIniBreakdown.totalPnp} Penumpang Terangkut</span>
                       <span>•</span>
                       <span>{setoranHariIniFilteredRecords.length} Rit Disetor</span>
@@ -2633,48 +2605,48 @@ export function KasirScreen({
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="bg-emerald-950/60 border border-emerald-800/60 rounded-xl p-2.5">
-                      <span className="block text-emerald-300 font-bold mb-0.5">Setoran Tunai:</span>
-                      <b className="block text-sm sm:text-base font-extrabold text-white font-mono-num">
+                    <div className="bg-white border border-emerald-300 rounded-xl p-2.5">
+                      <span className="block text-emerald-700 font-bold mb-0.5">Setoran Tunai:</span>
+                      <b className="block text-sm sm:text-base font-extrabold text-slate-900 font-mono-num">
                         {formatRupiah(setoranHariIniBreakdown.subtotalTunaiRp)}
                       </b>
-                      <span className="text-[11px] text-emerald-200 font-medium">
+                      <span className="text-[11px] text-emerald-700 font-medium">
                         {setoranHariIniBreakdown.subtotalTunaiPnp} org penumpang
                       </span>
                     </div>
-                    <div className="bg-sky-950/60 border border-sky-800/60 rounded-xl p-2.5">
-                      <span className="block text-sky-300 font-bold mb-0.5">Setoran Non-Tunai:</span>
-                      <b className="block text-sm sm:text-base font-extrabold text-white font-mono-num">
+                    <div className="bg-white border border-sky-300 rounded-xl p-2.5">
+                      <span className="block text-sky-700 font-bold mb-0.5">Setoran Non-Tunai:</span>
+                      <b className="block text-sm sm:text-base font-extrabold text-slate-900 font-mono-num">
                         {formatRupiah(setoranHariIniBreakdown.subtotalNonTunaiRp)}
                       </b>
-                      <span className="text-[11px] text-sky-200 font-medium">
+                      <span className="text-[11px] text-sky-700 font-medium">
                         {setoranHariIniBreakdown.subtotalNonTunaiPnp} org penumpang
                       </span>
                     </div>
-                    <div className="bg-amber-950/60 border border-amber-800/60 rounded-xl p-2.5">
-                      <span className="block text-amber-300 font-bold mb-0.5">Setoran Manual:</span>
-                      <b className="block text-sm sm:text-base font-extrabold text-white font-mono-num">
+                    <div className="bg-white border border-amber-300 rounded-xl p-2.5">
+                      <span className="block text-amber-700 font-bold mb-0.5">Setoran Manual:</span>
+                      <b className="block text-sm sm:text-base font-extrabold text-slate-900 font-mono-num">
                         {formatRupiah(setoranHariIniBreakdown.subtotalManualRp)}
                       </b>
-                      <span className="text-[11px] text-amber-200 font-medium">
+                      <span className="text-[11px] text-amber-700 font-medium">
                         {setoranHariIniBreakdown.subtotalManualPnp} org penumpang
                       </span>
                     </div>
-                    <div className="bg-violet-950/60 border border-violet-800/60 rounded-xl p-2.5">
-                      <span className="block text-violet-300 font-bold mb-0.5">Pnp PPT (tidak masuk setoran):</span>
-                      <b className="block text-sm sm:text-base font-extrabold text-white font-mono-num">
+                    <div className="bg-white border border-blue-300 rounded-xl p-2.5">
+                      <span className="block text-[#005ea6] font-bold mb-0.5">Pnp PPT (tidak masuk setoran):</span>
+                      <b className="block text-sm sm:text-base font-extrabold text-slate-900 font-mono-num">
                         {setoranHariIniBreakdown.subtotalPptPnp} org
                       </b>
-                      <span className="text-[11px] text-violet-200 font-medium">
+                      <span className="text-[11px] text-slate-500 font-medium">
                         {formatRupiah(0)}
                       </span>
                     </div>
                   </div>
 
-                  <div className="overflow-x-auto rounded-xl border border-slate-700">
+                  <div className="overflow-x-auto rounded-xl border border-slate-300 bg-white">
                     <table className="w-full text-xs text-left border-collapse">
                       <thead>
-                        <tr className="bg-slate-800 text-slate-200 font-extrabold text-[11px]">
+                        <tr className="bg-slate-100 text-slate-800 font-extrabold text-[11px]">
                           <th className="py-2 px-3">Kategori</th>
                           <th className="py-2 px-2 text-right">Tarif</th>
                           <th className="py-2 px-2 text-right">Pnp</th>
@@ -2685,29 +2657,29 @@ export function KasirScreen({
                           <th className="py-2 px-3 text-right">Total (Rp)</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800 font-medium text-slate-300">
+                      <tbody className="divide-y divide-slate-200 font-medium text-slate-700">
                         {setoranHariIniBreakdown.rows.map((r) => (
-                          <tr key={r.key} className="hover:bg-slate-800/50">
-                            <td className="py-2 px-3 font-bold text-white">{r.label}</td>
-                            <td className="py-2 px-2 text-right font-mono text-slate-400">{formatRupiah(r.tarif)}</td>
+                          <tr key={r.key} className="hover:bg-slate-50">
+                            <td className="py-2 px-3 font-bold text-slate-900">{r.label}</td>
+                            <td className="py-2 px-2 text-right font-mono text-slate-500">{formatRupiah(r.tarif)}</td>
                             <td className="py-2 px-2 text-right font-mono">{r.totalPnp} org</td>
-                            <td className="py-2 px-2 text-right font-mono text-emerald-400">{formatRupiah(r.tunaiRp)}</td>
-                            <td className="py-2 px-2 text-right font-mono text-sky-400">{formatRupiah(r.nonTunaiRp)}</td>
-                            <td className="py-2 px-2 text-right font-mono text-amber-400">{formatRupiah(r.manualRp)}</td>
-                            <td className="py-2 px-2 text-right font-mono text-violet-400">{r.pptPnp} org</td>
-                            <td className="py-2 px-3 text-right font-mono font-bold text-white">{formatRupiah(r.totalRp)}</td>
+                            <td className="py-2 px-2 text-right font-mono text-emerald-700">{formatRupiah(r.tunaiRp)}</td>
+                            <td className="py-2 px-2 text-right font-mono text-sky-700">{formatRupiah(r.nonTunaiRp)}</td>
+                            <td className="py-2 px-2 text-right font-mono text-amber-700">{formatRupiah(r.manualRp)}</td>
+                            <td className="py-2 px-2 text-right font-mono text-[#005ea6]">{r.pptPnp} org</td>
+                            <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">{formatRupiah(r.totalRp)}</td>
                           </tr>
                         ))}
                       </tbody>
-                      <tfoot className="bg-slate-800 font-extrabold text-white text-xs border-t border-slate-700">
+                      <tfoot className="bg-slate-100 font-extrabold text-slate-900 text-xs border-t border-slate-300">
                         <tr>
                           <td colSpan={2} className="py-2 px-3 uppercase text-[11px]">TOTAL:</td>
                           <td className="py-2 px-2 text-right font-mono">{setoranHariIniBreakdown.totalPnp} org</td>
-                          <td className="py-2 px-2 text-right font-mono text-emerald-400">{formatRupiah(setoranHariIniBreakdown.subtotalTunaiRp)}</td>
-                          <td className="py-2 px-2 text-right font-mono text-sky-400">{formatRupiah(setoranHariIniBreakdown.subtotalNonTunaiRp)}</td>
-                          <td className="py-2 px-2 text-right font-mono text-amber-400">{formatRupiah(setoranHariIniBreakdown.subtotalManualRp)}</td>
-                          <td className="py-2 px-2 text-right font-mono text-violet-400">{setoranHariIniBreakdown.subtotalPptPnp} org</td>
-                          <td className="py-2 px-3 text-right font-mono text-emerald-400">{formatRupiah(setoranHariIniBreakdown.totalRp)}</td>
+                          <td className="py-2 px-2 text-right font-mono text-emerald-700">{formatRupiah(setoranHariIniBreakdown.subtotalTunaiRp)}</td>
+                          <td className="py-2 px-2 text-right font-mono text-sky-700">{formatRupiah(setoranHariIniBreakdown.subtotalNonTunaiRp)}</td>
+                          <td className="py-2 px-2 text-right font-mono text-amber-700">{formatRupiah(setoranHariIniBreakdown.subtotalManualRp)}</td>
+                          <td className="py-2 px-2 text-right font-mono text-[#005ea6]">{setoranHariIniBreakdown.subtotalPptPnp} org</td>
+                          <td className="py-2 px-3 text-right font-mono text-emerald-700">{formatRupiah(setoranHariIniBreakdown.totalRp)}</td>
                         </tr>
                       </tfoot>
                     </table>
@@ -2718,23 +2690,23 @@ export function KasirScreen({
                   <button
                     type="button"
                     onClick={() => setShowRekap4Shift((v) => !v)}
-                    className="text-xs font-bold text-emerald-300 hover:text-emerald-200 underline cursor-pointer"
+                    className="text-xs font-bold text-emerald-700 hover:text-emerald-900 underline cursor-pointer"
                   >
                     {showRekap4Shift ? '▲ Sembunyikan Rekap 4 Shift' : '▼ Lihat Rekap 4 Shift'}
                   </button>
 
                   {showRekap4Shift && (
-                    <div className="mt-2.5 bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs space-y-2 text-left">
-                      <div className="font-extrabold text-slate-200 pb-1 border-b border-slate-800">
+                    <div className="mt-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-2 text-left">
+                      <div className="font-extrabold text-slate-800 pb-1 border-b border-slate-200">
                         Rekapitulasi 4 Shift Hari Ini:
                       </div>
                       <div className="space-y-1">
                         {rekap4ShiftList.map((item, idx) => (
-                          <div key={idx} className="flex justify-between items-center py-1 border-b border-slate-800/60 last:border-b-0">
-                            <span className="font-bold text-slate-300">
+                          <div key={idx} className="flex justify-between items-center py-1 border-b border-slate-200/70 last:border-b-0">
+                            <span className="font-bold text-slate-700">
                               {item.terminal} — {item.shift}
                             </span>
-                            <span className="font-mono-num text-slate-200">
+                            <span className="font-mono-num text-slate-800">
                               {item.totalPnp} pnp · <b>{formatRupiah(item.totalRp)}</b> ({item.count} rit)
                             </span>
                           </div>
@@ -2748,38 +2720,38 @@ export function KasirScreen({
           </div>
 
           {/* 2. DETAIL SETORAN PER SHIFT */}
-          <div className="bg-slate-900 border-2 border-slate-700 rounded-2xl p-4 shadow-sm space-y-3.5">
+          <div className="bg-white border-2 border-slate-300 rounded-2xl p-4 shadow-sm space-y-3.5 text-slate-900">
             <button
               type="button"
               onClick={() => setShowDetailPerShift((v) => !v)}
-              className="w-full flex flex-wrap justify-between items-center gap-2 border-b border-slate-700 pb-2.5 cursor-pointer text-left"
+              className="w-full flex flex-wrap justify-between items-center gap-2 border-b border-slate-200 pb-2.5 cursor-pointer text-left"
             >
               <span className="flex items-center gap-2">
-                <Layers className="w-5 h-5 text-violet-400" />
+                <Layers className="w-5 h-5 text-[#005ea6]" />
                 <span className="text-left">
-                  <span className="block font-extrabold text-sm sm:text-base text-white leading-tight">
+                  <span className="block font-extrabold text-sm sm:text-base text-slate-900 leading-tight">
                     DETAIL SETORAN PER SHIFT
                   </span>
-                  <span className="block text-[11px] font-semibold text-slate-400">
+                  <span className="block text-[11px] font-semibold text-slate-500">
                     Pencarian data setoran via model dropdown &amp; rincian per kategori serta metode pembayaran
                   </span>
                 </span>
-                <span className="text-violet-400 text-sm font-bold">
+                <span className="text-[#005ea6] text-sm font-bold">
                   {showDetailPerShift ? '▲' : '▼'}
                 </span>
               </span>
             </button>
             {showDetailPerShift && (
               <>
-                <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-700 pb-2.5">
-                  <div className="flex items-center gap-1 bg-slate-950 text-slate-100 p-0.5 rounded-lg border border-slate-700 text-xs font-bold">
+                <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-200 pb-2.5">
+                  <div className="flex items-center gap-1 bg-slate-100 text-slate-700 p-0.5 rounded-lg border border-slate-300 text-xs font-bold">
                     <button
                       type="button"
                       onClick={() => setDetailSubView('kategori')}
                       className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
                         detailSubView === 'kategori'
-                          ? 'bg-violet-700 text-white shadow-xs'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-[#005ea6] text-white shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       Detail Kategori &amp; Metode
@@ -2789,8 +2761,8 @@ export function KasirScreen({
                       onClick={() => setDetailSubView('rekap')}
                       className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
                         detailSubView === 'rekap'
-                          ? 'bg-violet-700 text-white shadow-xs'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-[#005ea6] text-white shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       Rekap Shift Armada
@@ -2798,10 +2770,10 @@ export function KasirScreen({
                   </div>
                 </div>
 
-                <div className="bg-slate-950 border border-slate-700 rounded-xl p-3 space-y-2.5">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
                   <div className="flex flex-wrap justify-between items-center gap-2">
-                    <span className="text-xs font-extrabold text-violet-300 flex items-center gap-1.5">
-                      <Search className="w-4 h-4 text-violet-400" />
+                    <span className="text-xs font-extrabold text-[#005ea6] flex items-center gap-1.5">
+                      <Search className="w-4 h-4 text-[#005ea6]" />
                       PENCARIAN SETORAN (MODEL DROPDOWN)
                     </span>
                     {(selectedDetailTerminal !== 'Semua' || selectedDetailShift !== 'Semua' || selectedDetailLb !== 'Semua') && (
@@ -2812,7 +2784,7 @@ export function KasirScreen({
                           setSelectedDetailShift('Semua');
                           setSelectedDetailLb('Semua');
                         }}
-                        className="flex items-center gap-1 text-[11px] font-bold text-violet-300 hover:text-white hover:underline cursor-pointer"
+                        className="flex items-center gap-1 text-[11px] font-bold text-[#005ea6] hover:underline cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         Reset Dropdown
@@ -2822,7 +2794,7 @@ export function KasirScreen({
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div>
-                      <label className="block text-[11px] font-extrabold text-slate-300 mb-1">
+                      <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
                         1. Pilih Terminal Akhir:
                       </label>
                       <select
@@ -2831,7 +2803,7 @@ export function KasirScreen({
                           setSelectedDetailTerminal(e.target.value);
                           setSelectedDetailLb('Semua');
                         }}
-                        className="w-full h-10 px-3 bg-slate-900 text-slate-100 border-2 border-slate-700 rounded-lg text-xs font-bold focus:border-violet-500 focus:outline-none"
+                        className="w-full h-10 px-3 bg-white text-slate-900 border-2 border-[#005ea6] rounded-xl text-xs font-bold focus:outline-none"
                       >
                         <option value="Semua">Semua</option>
                         <option value="Bulupitu">Bulupitu</option>
@@ -2840,13 +2812,13 @@ export function KasirScreen({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-extrabold text-slate-300 mb-1">
+                      <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
                         2. Pilih Shift:
                       </label>
                       <select
                         value={selectedDetailShift}
                         onChange={(e) => setSelectedDetailShift(e.target.value)}
-                        className="w-full h-10 px-3 bg-slate-900 text-slate-100 border-2 border-slate-700 rounded-lg text-xs font-bold focus:border-violet-500 focus:outline-none"
+                        className="w-full h-10 px-3 bg-white text-slate-900 border-2 border-[#005ea6] rounded-xl text-xs font-bold focus:outline-none"
                       >
                         <option value="Semua">Semua</option>
                         <option value="Shift 1">Shift 1</option>
@@ -2855,13 +2827,13 @@ export function KasirScreen({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-extrabold text-slate-300 mb-1">
+                      <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
                         3. Pilih No. Lambung (Armada):
                       </label>
                       <select
                         value={selectedDetailLb}
                         onChange={(e) => setSelectedDetailLb(e.target.value)}
-                        className="w-full h-10 px-3 bg-slate-900 text-slate-100 border-2 border-slate-700 rounded-lg text-xs font-bold focus:border-violet-500 focus:outline-none"
+                        className="w-full h-10 px-3 bg-white text-slate-900 border-2 border-[#005ea6] rounded-xl text-xs font-bold focus:outline-none"
                       >
                         <option value="Semua">Semua</option>
                         {allowedDetailLambungs.map((b) => {
@@ -2880,19 +2852,19 @@ export function KasirScreen({
 
                 {detailSubView === 'kategori' ? (
                   <div className="space-y-3">
-                    <div className="flex justify-end bg-slate-950 text-slate-200 px-3 py-2 rounded-xl text-xs border border-slate-800">
+                    <div className="flex justify-end bg-sky-50 text-slate-800 px-3 py-2 rounded-xl text-xs border border-sky-200">
                       <span className="font-extrabold">
-                        Ditemukan: <b className="text-violet-400 font-mono-num">{filteredDetailRecords.length}</b> data setoran
+                        Ditemukan: <b className="text-[#005ea6] font-mono-num">{filteredDetailRecords.length}</b> data setoran
                       </span>
                     </div>
 
                     {filteredDetailRecords.length === 0 ? (
-                      <div className="p-6 text-center bg-slate-950 border border-slate-700 rounded-xl space-y-2">
+                      <div className="p-6 text-center bg-slate-50 border border-slate-200 rounded-xl space-y-2">
                         <PackageSearch className="w-8 h-8 text-slate-400 mx-auto" />
-                        <p className="text-sm font-bold text-slate-200">
+                        <p className="text-sm font-bold text-slate-800">
                           Tidak ada data setoran yang cocok
                         </p>
-                        <p className="text-xs text-slate-400 max-w-md mx-auto">
+                        <p className="text-xs text-slate-500 max-w-md mx-auto">
                           Belum ada data setoran kasir untuk Terminal: <b>{selectedDetailTerminal}</b>, Shift: <b>{selectedDetailShift}</b>, Lambung: <b>{selectedDetailLb}</b> pada tanggal {tanggal}.
                         </p>
                         {(selectedDetailTerminal !== 'Semua' || selectedDetailShift !== 'Semua' || selectedDetailLb !== 'Semua') && (
@@ -2903,7 +2875,7 @@ export function KasirScreen({
                               setSelectedDetailShift('Semua');
                               setSelectedDetailLb('Semua');
                             }}
-                            className="mt-2 px-3 py-1.5 bg-violet-700 text-white text-xs font-bold rounded-lg hover:bg-violet-800 cursor-pointer"
+                            className="mt-2 px-3 py-1.5 bg-[#005ea6] text-white text-xs font-bold rounded-lg hover:bg-sky-700 cursor-pointer"
                           >
                             Reset Filter Pencarian
                           </button>
@@ -2911,99 +2883,99 @@ export function KasirScreen({
                       </div>
                     ) : (
                       <>
-                        <div className="overflow-x-auto rounded-xl border border-slate-700">
+                        <div className="overflow-x-auto rounded-xl border border-slate-300 bg-white">
                           <table className="w-full text-xs text-left border-collapse">
                             <thead>
-                              <tr className="bg-slate-800 text-white font-extrabold text-[11px]">
+                              <tr className="bg-slate-100 text-slate-900 font-extrabold text-[11px]">
                                 <th className="py-2.5 px-3">Kategori Penumpang</th>
                                 <th className="py-2.5 px-2 text-right">Tarif</th>
-                                <th className="py-2.5 px-3 text-center bg-emerald-950/70 border-l border-slate-700">
+                                <th className="py-2.5 px-3 text-center bg-emerald-50 border-l border-slate-200">
                                   Metode TUNAI
                                 </th>
-                                <th className="py-2.5 px-3 text-center bg-sky-950/70 border-l border-slate-700">
+                                <th className="py-2.5 px-3 text-center bg-sky-50 border-l border-slate-200">
                                   Metode NON-TUNAI
                                 </th>
-                                <th className="py-2.5 px-3 text-center bg-amber-950/70 border-l border-slate-700">
+                                <th className="py-2.5 px-3 text-center bg-amber-50 border-l border-slate-200">
                                   Metode MANUAL
                                 </th>
-                                <th className="py-2.5 px-3 text-center bg-violet-950/70 border-l border-slate-700">
+                                <th className="py-2.5 px-3 text-center bg-blue-50 border-l border-slate-200">
                                   PPT (Pnp)
                                 </th>
-                                <th className="py-2.5 px-3 text-right bg-slate-900 border-l border-slate-700">
+                                <th className="py-2.5 px-3 text-right bg-slate-100 border-l border-slate-200">
                                   TOTAL KATEGORI
                                 </th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-800 font-medium text-slate-200">
+                            <tbody className="divide-y divide-slate-200 font-medium text-slate-700">
                               {detailBreakdown.rows.map((row) => (
-                                <tr key={row.key} className="hover:bg-slate-800/50 transition-colors">
-                                  <td className="py-2 px-3 font-extrabold text-white">
+                                <tr key={row.key} className="hover:bg-slate-50 transition-colors">
+                                  <td className="py-2 px-3 font-extrabold text-slate-900">
                                     {row.label}
                                   </td>
-                                  <td className="py-2 px-2 text-right font-mono-num text-slate-400">
+                                  <td className="py-2 px-2 text-right font-mono-num text-slate-500">
                                     {formatRupiah(row.tarif)}
                                   </td>
-                                  <td className="py-2 px-3 text-right bg-emerald-950/30 border-l border-slate-800 font-mono-num">
+                                  <td className="py-2 px-3 text-right bg-emerald-50/40 border-l border-slate-200 font-mono-num">
                                     <span>{row.tunaiPnp} org</span>
-                                    <span className="text-slate-500 mx-1">·</span>
-                                    <b className="text-emerald-400">{formatRupiah(row.tunaiRp)}</b>
+                                    <span className="text-slate-400 mx-1">·</span>
+                                    <b className="text-emerald-700">{formatRupiah(row.tunaiRp)}</b>
                                   </td>
-                                  <td className="py-2 px-3 text-right bg-sky-950/30 border-l border-slate-800 font-mono-num">
+                                  <td className="py-2 px-3 text-right bg-sky-50/40 border-l border-slate-200 font-mono-num">
                                     <span>{row.nonTunaiPnp} org</span>
-                                    <span className="text-slate-500 mx-1">·</span>
-                                    <b className="text-sky-400">{formatRupiah(row.nonTunaiRp)}</b>
+                                    <span className="text-slate-400 mx-1">·</span>
+                                    <b className="text-sky-700">{formatRupiah(row.nonTunaiRp)}</b>
                                   </td>
-                                  <td className="py-2 px-3 text-right bg-amber-950/30 border-l border-slate-800 font-mono-num">
+                                  <td className="py-2 px-3 text-right bg-amber-50/40 border-l border-slate-200 font-mono-num">
                                     <span>{row.manualPnp} org</span>
-                                    <span className="text-slate-500 mx-1">·</span>
-                                    <b className="text-amber-400">{formatRupiah(row.manualRp)}</b>
+                                    <span className="text-slate-400 mx-1">·</span>
+                                    <b className="text-amber-700">{formatRupiah(row.manualRp)}</b>
                                   </td>
-                                  <td className="py-2 px-3 text-right bg-violet-950/30 border-l border-slate-800 font-mono-num">
+                                  <td className="py-2 px-3 text-right bg-blue-50/40 border-l border-slate-200 font-mono-num">
                                     <span>{row.pptPnp} org</span>
                                   </td>
-                                  <td className="py-2 px-3 text-right bg-slate-900 border-l border-slate-800 font-mono-num font-bold">
+                                  <td className="py-2 px-3 text-right bg-slate-50 border-l border-slate-200 font-mono-num font-bold">
                                     <span>{row.totalPnp} org</span>
-                                    <span className="text-slate-500 mx-1">·</span>
-                                    <b className="text-violet-300">{formatRupiah(row.totalRp)}</b>
+                                    <span className="text-slate-400 mx-1">·</span>
+                                    <b className="text-[#005ea6]">{formatRupiah(row.totalRp)}</b>
                                   </td>
                                 </tr>
                               ))}
                             </tbody>
-                            <tfoot className="bg-slate-800 font-extrabold border-t-2 border-slate-700 text-white text-xs">
+                            <tfoot className="bg-slate-100 font-extrabold border-t-2 border-slate-300 text-slate-900 text-xs">
                               <tr>
                                 <td colSpan={2} className="py-2.5 px-3 uppercase text-[11px] tracking-wide">
                                   JUMLAH / SUBTOTAL:
                                 </td>
-                                <td className="py-2.5 px-3 text-right bg-emerald-950/50 border-l border-slate-700 font-mono-num">
+                                <td className="py-2.5 px-3 text-right bg-emerald-50 border-l border-slate-200 font-mono-num">
                                   <span>{detailBreakdown.subtotalTunaiPnp} org</span>
-                                  <span className="text-emerald-500 mx-1">·</span>
-                                  <b className="text-emerald-300 text-sm">
+                                  <span className="text-emerald-600 mx-1">·</span>
+                                  <b className="text-emerald-800 text-sm">
                                     {formatRupiah(detailBreakdown.subtotalTunaiRp)}
                                   </b>
                                 </td>
-                                <td className="py-2.5 px-3 text-right bg-sky-950/50 border-l border-slate-700 font-mono-num">
+                                <td className="py-2.5 px-3 text-right bg-sky-50 border-l border-slate-200 font-mono-num">
                                   <span>{detailBreakdown.subtotalNonTunaiPnp} org</span>
-                                  <span className="text-sky-500 mx-1">·</span>
-                                  <b className="text-sky-300 text-sm">
+                                  <span className="text-sky-600 mx-1">·</span>
+                                  <b className="text-sky-800 text-sm">
                                     {formatRupiah(detailBreakdown.subtotalNonTunaiRp)}
                                   </b>
                                 </td>
-                                <td className="py-2.5 px-3 text-right bg-amber-950/50 border-l border-slate-700 font-mono-num">
+                                <td className="py-2.5 px-3 text-right bg-amber-50 border-l border-slate-200 font-mono-num">
                                   <span>{detailBreakdown.subtotalManualPnp} org</span>
-                                  <span className="text-amber-500 mx-1">·</span>
-                                  <b className="text-amber-300 text-sm">
+                                  <span className="text-amber-600 mx-1">·</span>
+                                  <b className="text-amber-800 text-sm">
                                     {formatRupiah(detailBreakdown.subtotalManualRp)}
                                   </b>
                                 </td>
-                                <td className="py-2.5 px-3 text-right bg-violet-950/50 border-l border-slate-700 font-mono-num">
-                                  <span className="text-violet-300 font-bold">
+                                <td className="py-2.5 px-3 text-right bg-blue-50 border-l border-slate-200 font-mono-num">
+                                  <span className="text-[#005ea6] font-bold">
                                     {detailBreakdown.subtotalPptPnp} org
                                   </span>
                                 </td>
-                                <td className="py-2.5 px-3 text-right bg-violet-950/60 border-l border-slate-700 font-mono-num">
+                                <td className="py-2.5 px-3 text-right bg-sky-100 border-l border-slate-200 font-mono-num">
                                   <span>{detailBreakdown.totalPnp} org</span>
-                                  <span className="text-violet-400 mx-1">·</span>
-                                  <b className="text-violet-200 text-sm">
+                                  <span className="text-[#005ea6] mx-1">·</span>
+                                  <b className="text-[#005ea6] text-sm">
                                     {formatRupiah(detailBreakdown.totalRp)}
                                   </b>
                                 </td>
@@ -3013,65 +2985,65 @@ export function KasirScreen({
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-                          <div className="bg-slate-950 border border-slate-700 rounded-xl p-2.5">
-                            <span className="block text-[11px] font-bold text-emerald-400">
+                          <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                            <span className="block text-[11px] font-bold text-emerald-700">
                               Subtotal Tunai:
                             </span>
-                            <b className="text-sm font-extrabold text-white font-mono-num block">
+                            <b className="text-sm font-extrabold text-slate-900 font-mono-num block">
                               {formatRupiah(detailBreakdown.subtotalTunaiRp)}
                             </b>
-                            <span className="text-[10px] text-slate-400">
+                            <span className="text-[10px] text-slate-500">
                               {detailBreakdown.subtotalTunaiPnp} penumpang
                             </span>
                           </div>
-                          <div className="bg-slate-950 border border-slate-700 rounded-xl p-2.5">
-                            <span className="block text-[11px] font-bold text-sky-400">
+                          <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                            <span className="block text-[11px] font-bold text-sky-700">
                               Subtotal Non-Tunai:
                             </span>
-                            <b className="text-sm font-extrabold text-white font-mono-num block">
+                            <b className="text-sm font-extrabold text-slate-900 font-mono-num block">
                               {formatRupiah(detailBreakdown.subtotalNonTunaiRp)}
                             </b>
-                            <span className="text-[10px] text-slate-400">
+                            <span className="text-[10px] text-slate-500">
                               {detailBreakdown.subtotalNonTunaiPnp} penumpang
                             </span>
                           </div>
-                          <div className="bg-slate-950 border border-slate-700 rounded-xl p-2.5">
-                            <span className="block text-[11px] font-bold text-amber-400">
+                          <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                            <span className="block text-[11px] font-bold text-amber-700">
                               Subtotal Manual:
                             </span>
-                            <b className="text-sm font-extrabold text-white font-mono-num block">
+                            <b className="text-sm font-extrabold text-slate-900 font-mono-num block">
                               {formatRupiah(detailBreakdown.subtotalManualRp)}
                             </b>
-                            <span className="text-[10px] text-slate-400">
+                            <span className="text-[10px] text-slate-500">
                               {detailBreakdown.subtotalManualPnp} penumpang
                             </span>
                           </div>
-                          <div className="bg-slate-950 border border-slate-700 rounded-xl p-2.5">
-                            <span className="block text-[11px] font-bold text-violet-400">
+                          <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                            <span className="block text-[11px] font-bold text-[#005ea6]">
                               Total Pnp PPT (tidak masuk setoran):
                             </span>
-                            <b className="text-sm font-extrabold text-white font-mono-num block">
+                            <b className="text-sm font-extrabold text-slate-900 font-mono-num block">
                               {detailBreakdown.subtotalPptPnp} org
                             </b>
-                            <span className="text-[10px] text-slate-400">
+                            <span className="text-[10px] text-slate-500">
                               {formatRupiah(0)}
                             </span>
                           </div>
-                          <div className="bg-slate-950 border border-slate-700 rounded-xl p-2.5 sm:col-span-2">
-                            <span className="block text-[11px] font-bold text-violet-300">
+                          <div className="bg-sky-50 border border-sky-200 rounded-xl p-2.5 sm:col-span-2">
+                            <span className="block text-[11px] font-bold text-[#005ea6]">
                               Total Setoran:
                             </span>
-                            <b className="text-sm font-extrabold text-white font-mono-num block">
+                            <b className="text-sm font-extrabold text-slate-900 font-mono-num block">
                               {formatRupiah(detailBreakdown.totalRp)}
                             </b>
-                            <span className="text-[10px] text-slate-400">
+                            <span className="text-[10px] text-slate-600">
                               {detailBreakdown.totalPnp} penumpang ({new Set(filteredDetailRecords.map((r) => r.noLambung)).size} lambung)
                             </span>
                           </div>
                         </div>
 
-                        <div className="pt-2 border-t border-slate-800 space-y-2">
-                          <div className="font-extrabold text-slate-200 text-xs">
+                        <div className="pt-2 border-t border-slate-200 space-y-2">
+                          <div className="font-extrabold text-slate-800 text-xs">
                             Daftar Rincian Per Lambung Per Shift ({filteredDetailRecords.length} Data Tersedia)
                           </div>
                           <div className="space-y-1.5">
@@ -3086,16 +3058,16 @@ export function KasirScreen({
                               return (
                                 <div
                                   key={item.idKasirTransaksi}
-                                  className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex flex-wrap justify-between items-center gap-2 text-xs"
+                                  className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex flex-wrap justify-between items-center gap-2 text-xs"
                                 >
-                                  <span className="font-bold text-slate-200">
+                                  <span className="font-bold text-slate-800">
                                     {lbDisplay} - {term} - {shiftLabel} - {item.waktuCatat || '-'} WIB - {formatRupiah(item.totalPendapatan)} ({item.totalPenumpang} pnp)
                                   </span>
                                   <span
                                     className={`px-2 py-0.5 rounded text-[10px] font-extrabold ${
                                       item.statusKirim === 'TERKIRIM'
-                                        ? 'text-emerald-300 bg-emerald-950/70'
-                                        : 'text-amber-300 bg-amber-950/70'
+                                        ? 'text-emerald-800 bg-emerald-100'
+                                        : 'text-amber-800 bg-amber-100'
                                     }`}
                                   >
                                     ({item.statusKirim})
@@ -3111,7 +3083,7 @@ export function KasirScreen({
                 ) : (
                   <div className="space-y-2">
                     <div className="flex justify-between items-center text-xs">
-                      <span className="font-extrabold text-slate-200">
+                      <span className="font-extrabold text-slate-800">
                         Tabel Rekapitulasi Shift 1 &amp; Shift 2 Per Lambung
                       </span>
                       <button
@@ -3119,8 +3091,8 @@ export function KasirScreen({
                         onClick={() => setFilterHanyaSetor((v) => !v)}
                         className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
                           filterHanyaSetor
-                            ? 'bg-violet-700 text-white border-violet-800'
-                            : 'bg-slate-950 text-slate-200 border-slate-700 hover:bg-slate-800'
+                            ? 'bg-[#005ea6] text-white border-[#005ea6]'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                         }`}
                       >
                         {filterHanyaSetor
@@ -3129,9 +3101,9 @@ export function KasirScreen({
                       </button>
                     </div>
 
-                    <div className="overflow-x-auto rounded-xl border border-slate-700">
+                    <div className="overflow-x-auto rounded-xl border border-slate-300 bg-white">
                       <table className="w-full text-xs text-left border-collapse">
-                        <thead className="bg-slate-800 text-slate-200 font-extrabold border-b border-slate-700">
+                        <thead className="bg-slate-100 text-slate-800 font-extrabold border-b border-slate-300">
                           <tr>
                             <th className="py-2.5 px-3">Lambung</th>
                             <th className="py-2.5 px-3">Shift 1 (R01-R04)</th>
@@ -3139,10 +3111,10 @@ export function KasirScreen({
                             <th className="py-2.5 px-3 text-right">Total Setoran</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-800 font-medium text-slate-200">
+                        <tbody className="divide-y divide-slate-200 font-medium text-slate-700">
                           {filteredDetailPerShift.length === 0 ? (
                             <tr>
-                              <td colSpan={4} className="py-4 text-center text-slate-400 italic">
+                              <td colSpan={4} className="py-4 text-center text-slate-500 italic">
                                 Belum ada armada yang menyetor setoran hari ini ({tanggal})
                               </td>
                             </tr>
@@ -3159,23 +3131,23 @@ export function KasirScreen({
                                     }}
                                     className={`transition-colors ${
                                       row.hasData
-                                        ? 'bg-slate-950 hover:bg-slate-800/60 cursor-pointer'
-                                        : 'bg-slate-900/50 text-slate-500'
+                                        ? 'bg-white hover:bg-slate-50 cursor-pointer'
+                                        : 'bg-slate-50 text-slate-400'
                                     }`}
                                   >
-                                    <td className="py-2.5 px-3 font-extrabold text-white whitespace-nowrap">
+                                    <td className="py-2.5 px-3 font-extrabold text-slate-900 whitespace-nowrap">
                                       <div className="flex items-center gap-1.5">
                                         <Bus
                                           className={`w-3.5 h-3.5 ${
-                                            row.hasData ? 'text-violet-400' : 'text-slate-500'
+                                            row.hasData ? 'text-[#005ea6]' : 'text-slate-400'
                                           }`}
                                         />
                                         <span>{row.lb}</span>
                                         {row.hasData && (
-                                          <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                                          <span className="w-2 h-2 rounded-full bg-emerald-500" />
                                         )}
                                         {row.hasData && (
-                                          <span className="text-slate-400 ml-0.5">
+                                          <span className="text-slate-500 ml-0.5">
                                             {isExpanded ? (
                                               <ChevronUp className="w-3.5 h-3.5 inline" />
                                             ) : (
@@ -3188,52 +3160,52 @@ export function KasirScreen({
                                     <td className="py-2.5 px-3">
                                       {row.shift1.rp > 0 ? (
                                         <div>
-                                          <b className="text-emerald-400 font-mono-num">
+                                          <b className="text-emerald-700 font-mono-num">
                                             {formatRupiah(row.shift1.rp)}
                                           </b>
-                                          <div className="text-[10px] text-slate-400">
+                                          <div className="text-[10px] text-slate-500">
                                             {row.shift1.pnp} org · Rit:{' '}
                                             {row.shift1.rits.map((x) => x.rit).join(', ')}
                                           </div>
                                         </div>
                                       ) : (
-                                        <span className="text-slate-500">-</span>
+                                        <span className="text-slate-400">-</span>
                                       )}
                                     </td>
                                     <td className="py-2.5 px-3">
                                       {row.shift2.rp > 0 ? (
                                         <div>
-                                          <b className="text-emerald-400 font-mono-num">
+                                          <b className="text-emerald-700 font-mono-num">
                                             {formatRupiah(row.shift2.rp)}
                                           </b>
-                                          <div className="text-[10px] text-slate-400">
+                                          <div className="text-[10px] text-slate-500">
                                             {row.shift2.pnp} org · Rit:{' '}
                                             {row.shift2.rits.map((x) => x.rit).join(', ')}
                                           </div>
                                         </div>
                                       ) : (
-                                        <span className="text-slate-500">-</span>
+                                        <span className="text-slate-400">-</span>
                                       )}
                                     </td>
                                     <td className="py-2.5 px-3 text-right">
                                       {row.totalRp > 0 ? (
                                         <div>
-                                          <b className="text-white font-mono-num text-sm font-extrabold">
+                                          <b className="text-slate-900 font-mono-num text-sm font-extrabold">
                                             {formatRupiah(row.totalRp)}
                                           </b>
-                                          <div className="text-[10px] text-slate-400">{row.totalPnp} org</div>
+                                          <div className="text-[10px] text-slate-500">{row.totalPnp} org</div>
                                         </div>
                                       ) : (
-                                        <span className="text-slate-500 font-mono-num">Rp 0</span>
+                                        <span className="text-slate-400 font-mono-num">Rp 0</span>
                                       )}
                                     </td>
                                   </tr>
 
                                   {isExpanded && row.hasData && (
-                                    <tr className="bg-slate-950 border-b border-slate-700">
+                                    <tr className="bg-slate-50 border-b border-slate-200">
                                       <td colSpan={4} className="p-3">
                                         <div className="space-y-2 text-xs">
-                                          <div className="font-extrabold text-violet-300 flex justify-between items-center">
+                                          <div className="font-extrabold text-[#005ea6] flex justify-between items-center">
                                             <span>Rincian Setoran Bus {row.lb}</span>
                                             <button
                                               type="button"
@@ -3244,37 +3216,37 @@ export function KasirScreen({
                                                 setSelectedDetailTerminal('Semua');
                                                 setDetailSubView('kategori');
                                               }}
-                                              className="text-[11px] text-violet-300 underline font-bold cursor-pointer hover:text-white"
+                                              className="text-[11px] text-[#005ea6] underline font-bold cursor-pointer hover:text-sky-800"
                                             >
                                               Buka di Tampilan Detail Kategori &rarr;
                                             </button>
                                           </div>
                                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                            <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-700">
-                                              <div className="font-extrabold text-sky-300 text-[11px] mb-1.5 pb-1 border-b border-slate-800 flex justify-between">
+                                            <div className="bg-white p-2.5 rounded-lg border border-slate-200">
+                                              <div className="font-extrabold text-sky-700 text-[11px] mb-1.5 pb-1 border-b border-slate-200 flex justify-between">
                                                 <span>SHIFT 1 (R01 - R04)</span>
                                                 <span>{formatRupiah(row.shift1.rp)}</span>
                                               </div>
                                               {row.shift1.rits.length === 0 ? (
-                                                <div className="text-slate-500 italic text-[11px]">
+                                                <div className="text-slate-400 italic text-[11px]">
                                                   Belum ada rit disetor
                                                 </div>
                                               ) : (
                                                 row.shift1.rits.map((it, idx) => (
                                                   <div
                                                     key={idx}
-                                                    className="flex justify-between py-1 text-[11px] border-b border-slate-800/60 last:border-b-0"
+                                                    className="flex justify-between py-1 text-[11px] border-b border-slate-100 last:border-b-0"
                                                   >
-                                                    <span className="font-bold text-slate-200">
+                                                    <span className="font-bold text-slate-800">
                                                       {it.rit}
                                                     </span>
-                                                    <span className="font-mono-num text-slate-300">
+                                                    <span className="font-mono-num text-slate-700">
                                                       {it.pnp} pnp · <b>{formatRupiah(it.rp)}</b>{' '}
                                                       <span
                                                         className={`text-[10px] font-bold ${
                                                           it.status === 'TERKIRIM'
-                                                            ? 'text-emerald-400'
-                                                            : 'text-amber-400'
+                                                            ? 'text-emerald-700'
+                                                            : 'text-amber-700'
                                                         }`}
                                                       >
                                                         ({it.status})
@@ -3284,31 +3256,31 @@ export function KasirScreen({
                                                 ))
                                               )}
                                             </div>
-                                            <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-700">
-                                              <div className="font-extrabold text-violet-300 text-[11px] mb-1.5 pb-1 border-b border-slate-800 flex justify-between">
+                                            <div className="bg-white p-2.5 rounded-lg border border-slate-200">
+                                              <div className="font-extrabold text-[#005ea6] text-[11px] mb-1.5 pb-1 border-b border-slate-200 flex justify-between">
                                                 <span>SHIFT 2 (R05 - R08)</span>
                                                 <span>{formatRupiah(row.shift2.rp)}</span>
                                               </div>
                                               {row.shift2.rits.length === 0 ? (
-                                                <div className="text-slate-500 italic text-[11px]">
+                                                <div className="text-slate-400 italic text-[11px]">
                                                   Belum ada rit disetor
                                                 </div>
                                               ) : (
                                                 row.shift2.rits.map((it, idx) => (
                                                   <div
                                                     key={idx}
-                                                    className="flex justify-between py-1 text-[11px] border-b border-slate-800/60 last:border-b-0"
+                                                    className="flex justify-between py-1 text-[11px] border-b border-slate-100 last:border-b-0"
                                                   >
-                                                    <span className="font-bold text-slate-200">
+                                                    <span className="font-bold text-slate-800">
                                                       {it.rit}
                                                     </span>
-                                                    <span className="font-mono-num text-slate-300">
+                                                    <span className="font-mono-num text-slate-700">
                                                       {it.pnp} pnp · <b>{formatRupiah(it.rp)}</b>{' '}
                                                       <span
                                                         className={`text-[10px] font-bold ${
                                                           it.status === 'TERKIRIM'
-                                                            ? 'text-emerald-400'
-                                                            : 'text-amber-400'
+                                                            ? 'text-emerald-700'
+                                                            : 'text-amber-700'
                                                         }`}
                                                       >
                                                         ({it.status})
@@ -3337,16 +3309,16 @@ export function KasirScreen({
           </div>
 
           {/* Riwayat Kasir */}
-          <div className="bg-slate-900 border-2 border-slate-700 rounded-2xl p-4 space-y-2.5">
+          <div className="bg-white border-2 border-slate-300 rounded-2xl p-4 space-y-2.5 text-slate-900">
             <button
               type="button"
               onClick={() => setShowRiwayatSetoran((v) => !v)}
               className="w-full flex flex-wrap justify-between items-center gap-2 cursor-pointer text-left"
             >
-              <span className="font-extrabold text-white text-sm">
+              <span className="font-extrabold text-slate-900 text-sm">
                 RIWAYAT SETORAN KASIR ({displayedRiwayat.length} data)
               </span>
-              <span className="text-violet-400 text-sm font-bold">
+              <span className="text-[#005ea6] text-sm font-bold">
                 {showRiwayatSetoran ? '▲' : '▼'}
               </span>
             </button>
@@ -3356,40 +3328,40 @@ export function KasirScreen({
                   <button
                     type="button"
                     onClick={() => setFilterHariIni((v) => !v)}
-                    className="text-xs font-bold text-violet-300 underline cursor-pointer"
+                    className="text-xs font-bold text-[#005ea6] underline cursor-pointer"
                   >
                     {filterHariIni ? 'Tampilkan Semua Tanggal' : 'Filter Hari Ini Saja'}
                   </button>
                 </div>
                 {displayedRiwayat.length === 0 ? (
-                  <p className="text-center text-sm text-slate-400 py-4">
+                  <p className="text-center text-sm text-slate-500 py-4">
                     Belum ada setoran kasir tersimpan
                   </p>
                 ) : (
                   displayedRiwayat.map((d) => (
                     <div
                       key={d.idKasirTransaksi}
-                      className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm space-y-1"
+                      className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm space-y-1"
                     >
                       <div className="flex justify-between items-center gap-2">
-                        <span className="font-extrabold text-white">
+                        <span className="font-extrabold text-slate-900">
                           {d.noLambung} | {d.rit}
                         </span>
                         <span
                           className={`text-xs font-extrabold ${
-                            d.statusKirim === 'GAGAL_KIRIM' ? 'text-red-400' : 'text-emerald-400'
+                            d.statusKirim === 'GAGAL_KIRIM' ? 'text-red-700' : 'text-emerald-700'
                           }`}
                         >
                           {d.statusKirim}
                         </span>
                       </div>
-                      <div className="text-xs font-mono-num text-slate-400">
+                      <div className="text-xs font-mono-num text-slate-500">
                         {d.idPerjalanan} · {d.waktuCatat}
                       </div>
-                      <div className="text-xs font-extrabold text-slate-200">
+                      <div className="text-xs font-extrabold text-slate-800">
                         Total: {formatRupiah(d.totalPendapatan)} · Pnp: {d.totalPenumpang} org
                       </div>
-                      <div className="text-xs text-slate-400">
+                      <div className="text-xs text-slate-600">
                         Tunai: {d.subtotalTunaiPnp} org ({formatRupiah(d.setoranTunai)}) · Non-Tunai:{' '}
                         {d.subtotalNonTunaiPnp} org ({formatRupiah(d.setoranNonTunai)}) · Manual:{' '}
                         {(d as unknown as Record<string, number | undefined>).subtotalManualPnp || 0} org (
@@ -3397,7 +3369,7 @@ export function KasirScreen({
                         {(d as unknown as Record<string, number | undefined>).subtotalPptPnp || 0} org
                       </div>
                       {d.adaLostFound && (
-                        <div className="text-xs font-bold text-red-400">
+                        <div className="text-xs font-bold text-red-700">
                           Lost &amp; Found: {d.rincianLostFound}
                         </div>
                       )}
@@ -3406,7 +3378,7 @@ export function KasirScreen({
                           type="button"
                           disabled={sending}
                           onClick={() => void kirimKasirKeServer(d)}
-                          className="mt-1 text-xs font-extrabold text-sky-400 underline cursor-pointer disabled:opacity-50"
+                          className="mt-1 text-xs font-extrabold text-[#005ea6] underline cursor-pointer disabled:opacity-50"
                         >
                           Kirim Ulang Sekarang
                         </button>

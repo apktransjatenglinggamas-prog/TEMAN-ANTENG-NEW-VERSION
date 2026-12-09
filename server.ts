@@ -1,16 +1,17 @@
 import express from 'express';
-import type { Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
-const distDir = path.resolve(import.meta.dirname, 'dist');
+const currentDir = import.meta.dirname ?? path.dirname(fileURLToPath(import.meta.url));
+const distDir = path.resolve(currentDir, 'dist');
 const indexFile = path.join(distDir, 'index.html');
 
 app.disable('x-powered-by');
 
-app.get('/health', (_req: Request, res: Response) => {
+app.get('/health', (_req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
@@ -27,7 +28,7 @@ if (fs.existsSync(distDir)) {
     })
   );
 
-  app.get('*', (_req: Request, res: Response) => {
+  app.get('*', (_req, res) => {
     if (fs.existsSync(indexFile)) {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(indexFile);
@@ -36,7 +37,7 @@ if (fs.existsSync(distDir)) {
     }
   });
 } else {
-  app.get('*', (_req: Request, res: Response) => {
+  app.get('*', (_req, res) => {
     res.status(503).send('Application has not been built yet. Run npm run build first.');
   });
 }
