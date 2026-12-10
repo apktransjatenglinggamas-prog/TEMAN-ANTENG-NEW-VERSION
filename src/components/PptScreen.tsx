@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, PackageSearch, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import {
   KategoriCounts,
   KategoriKey,
@@ -26,7 +26,6 @@ import {
   findOperasionalRecord,
   formatRupiah,
   getAppsScriptJson,
-  getMissingSequence,
   handleLogoutAbsensi,
   hasSavedIdPerjalanan,
   jamSekarangHHMM,
@@ -37,7 +36,6 @@ import {
   tglHariIni,
   tulisStorage,
 } from '../utils/anteng';
-import { BrandLogo } from './BrandLogo';
 import { LogoutModal } from './LogoutModal';
 import { ModuleBottomBar } from './ModuleBottomBar';
 import { ModuleCornerDecor, ModuleHeader } from './ModuleHeader';
@@ -143,7 +141,6 @@ export function PptScreen({
   const [manualArah, setManualArah] = useState<'BP' | 'BK'>('BP');
   const [selectedHalteId, setSelectedHalteId] = useState('');
 
-  // Input 2 jenis: Tunai & Non-Tunai (QRIS, Tapping, SiAnteng)
   const [tunaiInputs, setTunaiInputs] = useState<KategoriCounts>(emptyKategoriCounts);
   const [qrisInputs, setQrisInputs] = useState<KategoriCounts>(emptyKategoriCounts);
   const [tappingInputs, setTappingInputs] = useState<KategoriCounts>(emptyKategoriCounts);
@@ -315,7 +312,6 @@ export function PptScreen({
     };
   }, [tunaiInputs, qrisInputs, tappingInputs, siAntengInputs, manualInputs]);
 
-  // Akumulasi 1 Shift: seluruh transaksi PPT pada tanggal & shift aktif
   const hitungRingkasanShift = (list: PptRecord[]) => {
     const tunai = emptyKategoriCounts();
     const qris = emptyKategoriCounts();
@@ -382,7 +378,6 @@ export function PptScreen({
     [riwayat, tanggal, shift]
   );
 
-  // Transaksi sementara (SEMENTARA / GAGAL_KIRIM) pada tanggal & shift aktif
   const transaksiSementaraShift = useMemo(
     () =>
       riwayat.filter(
@@ -394,14 +389,23 @@ export function PptScreen({
     [riwayat, tanggal, shift]
   );
 
-  const unsentCountShift = transaksiSementaraShift.length;
+  const unsentCountIdAktif = useMemo(
+    () =>
+      riwayat.filter(
+        (d) =>
+          d &&
+          d.idPerjalanan === idPerjalanan &&
+          (!d.tanggal || d.tanggal === tanggal) &&
+          d.status !== 'TERVALIDASI'
+      ).length,
+    [riwayat, idPerjalanan, tanggal]
+  );
 
   const todayRiwayat = useMemo(
     () => riwayat.filter((d) => !d.tanggal || d.tanggal === tanggal),
     [riwayat, tanggal]
   );
 
-  // Data LMB PPT (1 Shift, Per Armada / ID_PERJALANAN)
   const lmbPptData = useMemo(() => {
     const listRaw = riwayat.filter(
       (d) =>
@@ -422,7 +426,6 @@ export function PptScreen({
     };
   }, [riwayat, tanggal, shift, ringkasShiftTersimpan]);
 
-  // Riwayat Transaksi Per Armada (hari ini)
   const riwayatPerArmada = useMemo(() => {
     const groups: Record<
       string,
@@ -588,9 +591,8 @@ export function PptScreen({
     setRiwayat(updated);
     bersihkanInput();
 
-    const ringkasBaru = hitungRingkasanShift(updated);
     showToast(
-      `Disimpan SEMENTARA (${idPerjalanan}). Akumulasi ${shift}: ${ringkasBaru.totalShift} pnp (Tunai ${ringkasBaru.totalTunai} | Non-Tunai ${ringkasBaru.totalNonTunai} | Manual ${ringkasBaru.totalManual}).`,
+      `Disimpan SEMENTARA (${idPerjalanan} · ${lb} ${rit}): ${subtotalInput.total} pnp (Tunai ${subtotalInput.subTunai} | Non-Tunai ${subtotalInput.subNonTunai} | Manual ${subtotalInput.subManual}).`,
       'warn'
     );
   };
@@ -604,8 +606,6 @@ export function PptScreen({
     setRiwayat(updated);
     showToast('Transaksi sementara PPT dihapus.', 'ok');
   };
-
-  const [missingSequenceModal, setMissingSequenceModal] = useState<string[] | null>(null);
 
   const handleValidasiKirimCore = async () => {
     if (sending) return;
@@ -650,12 +650,14 @@ export function PptScreen({
         qris: { ...qrisInputs },
         tapping: { ...tappingInputs },
         siAnteng: { ...siAntengInputs },
+        manual: { ...manualInputs },
         nonTunai: { ...nonTunaiInputs },
         totalTunai: subtotalInput.subTunai,
         totalQris: subtotalInput.subQris,
         totalTapping: subtotalInput.subTapping,
         totalSiAnteng: subtotalInput.subSiAnteng,
         totalNonTunai: subtotalInput.subNonTunai,
+        totalManual: subtotalInput.subManual,
         totalPenumpang: subtotalInput.total,
         keterangan: ketVal,
         petugas: petugasNama,
@@ -674,16 +676,20 @@ export function PptScreen({
       bersihkanInput();
     }
 
+    // Ambil HANYA transaksi pada ID_PERJALANAN aktif (Lambung & Rit terpilih saja)
     const unsentItems = currentRiw.filter(
       (item) =>
         item &&
+        item.idPerjalanan === idPerjalanan &&
         (!item.tanggal || item.tanggal === tanggal) &&
-        (!item.shift || item.shift === shift) &&
         item.status !== 'TERVALIDASI'
     );
 
     if (unsentItems.length === 0) {
-      showToast(`Belum ada transaksi PPT baru (belum tervalidasi) pada ${shift}.`, 'warn');
+      showToast(
+        `Belum ada transaksi PPT baru untuk ${idPerjalanan} (${lb} ${rit}).`,
+        'warn'
+      );
       return;
     }
 
@@ -753,10 +759,22 @@ export function PptScreen({
       };
     });
 
-    const ringkasShift = hitungRingkasanShift(currentRiw);
+    const tripTunai = emptyKategoriCounts();
+    const tripQris = emptyKategoriCounts();
+    const tripTapping = emptyKategoriCounts();
+    const tripSiAnteng = emptyKategoriCounts();
+    const tripManual = emptyKategoriCounts();
+
     const unsentNorm = unsentItems.reduce(
       (acc, it) => {
         const n = normPptRecord(it);
+        for (const k of KATEGORI_LIST) {
+          tripTunai[k.key] += n.tunai[k.key];
+          tripQris[k.key] += n.qris[k.key];
+          tripTapping[k.key] += n.tapping[k.key];
+          tripSiAnteng[k.key] += n.siAnteng[k.key];
+          tripManual[k.key] += n.manual[k.key];
+        }
         return {
           tunai: acc.tunai + n.totalTunai,
           qris: acc.qris + n.totalQris,
@@ -774,12 +792,14 @@ export function PptScreen({
       action: 'savePpt',
       tanggal,
       shift,
+      idPerjalanan,
       sheetGlobal: 'DATA_PPT',
       sheetDetail: `DETAIL_PPT_${tglCompact}`,
       globalData: {
         ID_PPT_TRANSAKSI: idPptTransaksi,
         TANGGAL: tanggal,
         SHIFT: shift,
+        ID_PERJALANAN: idPerjalanan,
         ID_PPT: petugasNama,
         ID_LOKASI: halteId,
         NAMA_HALTE: halteNama,
@@ -798,26 +818,45 @@ export function PptScreen({
       detailList: listDetailKirim,
     };
 
-    const armadaRitLines = unsentItems.map((u) => `${u.noLambung}  | ${u.rit}`).join('\n');
+    const nonTunaiLines: string[] = [];
+    const metodeNonTunai: Array<{
+      label: string;
+      ambilJumlah: (k: KategoriKey) => number;
+    }> = [
+      { label: 'QRIS', ambilJumlah: (k) => tripQris[k] || 0 },
+      { label: 'Tapping', ambilJumlah: (k) => tripTapping[k] || 0 },
+      { label: 'SiAnteng', ambilJumlah: (k) => tripSiAnteng[k] || 0 },
+    ];
+
+    for (const metode of metodeNonTunai) {
+      for (const kat of KATEGORI_LIST) {
+        const jumlah = metode.ambilJumlah(kat.key);
+        if (jumlah > 0) {
+          nonTunaiLines.push(`  • ${metode.label} ${kat.label} : ${jumlah} org`);
+        }
+      }
+    }
+
+    const rincianNonTunaiWa =
+      nonTunaiLines.length > 0 ? `\n${nonTunaiLines.join('\n')}` : '';
+
+    const armadaRitLines = unsentItems.map((u) => `${u.noLambung} | ${u.rit}`).join('\n');
     const waText =
       `✅ *TEMAN ANTENG - VALIDASI PPT HALTE*\n` +
       `Halte : ${halteNama} (${halteId})\n` +
       `Petugas PPT : ${petugasNama}\n` +
       `Tanggal : ${tanggal} | ${shift}\n` +
+      `ID_PERJALANAN : ${idPerjalanan}\n` +
       `${armadaRitLines}\n` +
-      `Armada Tervalidasi : ${unsentItems.length} ID_PERJALANAN\n` +
-      `Pnp Tunai : ${ringkasShift.totalTunai} org\n` +
-      `  • Umum : ${ringkasShift.tunai.umum} org\n` +
-      `  • Pelajar : ${ringkasShift.tunai.pelajar} org\n` +
-      `  • Buruh : ${ringkasShift.tunai.buruh} org\n` +
-      `  • Lansia : ${ringkasShift.tunai.lansia} org\n` +
-      `  • Veteran : ${ringkasShift.tunai.veteran} org\n` +
-      `  • Disabilitas : ${ringkasShift.tunai.disabilitas} org\n` +
-      `Pnp Non-Tunai : ${ringkasShift.totalNonTunai} org\n` +
-      `  • QRIS : ${ringkasShift.totalQris} org\n` +
-      `  • Tapping : ${ringkasShift.totalTapping} org\n` +
-      `  • SiAnteng : ${ringkasShift.totalSiAnteng} org\n` +
-      `*Total Pnp : ${ringkasShift.totalShift} org*\n` +
+      `Pnp Tunai : ${unsentNorm.tunai} org\n` +
+      `  • Umum : ${tripTunai.umum} org\n` +
+      `  • Pelajar : ${tripTunai.pelajar} org\n` +
+      `  • Buruh : ${tripTunai.buruh} org\n` +
+      `  • Lansia : ${tripTunai.lansia} org\n` +
+      `  • Veteran : ${tripTunai.veteran} org\n` +
+      `  • Disabilitas : ${tripTunai.disabilitas} org\n` +
+      `Pnp Non-Tunai : ${unsentNorm.nonTunai} org${rincianNonTunaiWa}\n` +
+      `*Total Pnp : ${unsentNorm.total} org*\n` +
       `Ket : ${ketVal !== '-' ? ketVal : '-'}`;
 
     setSending(true);
@@ -836,7 +875,7 @@ export function PptScreen({
           tulisStorage(STORAGE_PPT_KEY, updated);
           setRiwayat(updated);
           setLastWaMsg(waText);
-          showToast(res.error || 'ID_PERJALANAN SUDAH ADA di database PPT.', 'err');
+          showToast(res.error || `ID_PERJALANAN ${idPerjalanan} SUDAH ADA di database PPT.`, 'err');
           return;
         }
 
@@ -874,8 +913,8 @@ export function PptScreen({
       setLastWaMsg(waText);
       showToast(
         API_PPT
-          ? `Data PPT (${listDetailKirim.length} ID_PERJALANAN) tervalidasi & dikirim ke database!`
-          : `Data PPT (${listDetailKirim.length} ID_PERJALANAN) tervalidasi & tersimpan di perangkat!`,
+          ? `Data PPT (${idPerjalanan} · ${lb} ${rit}) tervalidasi & dikirim ke database!`
+          : `Data PPT (${idPerjalanan} · ${lb} ${rit}) tervalidasi & tersimpan di perangkat!`,
         'ok'
       );
     } finally {
@@ -886,11 +925,6 @@ export function PptScreen({
 
   const handleValidasiKirim = async () => {
     if (sending) return;
-    const missing = getMissingSequence(lb, rit, tanggal, riwayat);
-    if (missing.length > 0) {
-      setMissingSequenceModal(missing);
-      return;
-    }
     await handleValidasiKirimCore();
   };
 
@@ -907,7 +941,6 @@ export function PptScreen({
       <ModuleCornerDecor />
 
       <div className="relative z-10 max-w-xl mx-auto min-h-screen flex flex-col">
-        {/* Header Biru + Subheader */}
         <ModuleHeader
           petugasNama={petugasNama}
           roleTitle="Petugas Penjual Tiket (PPT)"
@@ -1104,7 +1137,6 @@ export function PptScreen({
             </div>
           </div>
 
-          {/* BOX PRAMUDI (OTOMATIS DARI DB_OPERASIONAL -> MASTER_PRAMUDI, READ-ONLY) */}
           <div>
             <label className="block text-xs font-extrabold text-slate-700 mb-1">
               Pramudi{' '}
@@ -1120,7 +1152,6 @@ export function PptScreen({
             />
           </div>
 
-          {/* DROPDOWN NAMA HALTE SEARAH */}
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
               <label className="text-xs font-extrabold text-slate-700">
@@ -1169,7 +1200,6 @@ export function PptScreen({
             </select>
           </div>
 
-          {/* INPUT PENUMPANG HALTE INI (2 JENIS: PNP TUNAI & PNP NON-TUNAI) */}
           <div className="bg-white border-2 border-slate-300 rounded-2xl p-3.5 space-y-2.5">
             <div className="text-center">
               <h4 className="text-sm font-extrabold text-slate-900">
@@ -1180,7 +1210,6 @@ export function PptScreen({
               </p>
             </div>
 
-            {/* 1. PNP TUNAI */}
             <div className="w-full min-w-0 box-border overflow-hidden border-2 rounded-xl p-2.5 border-emerald-300 bg-emerald-50">
               <button
                 type="button"
@@ -1223,7 +1252,6 @@ export function PptScreen({
               )}
             </div>
 
-            {/* 2. PNP NON-TUNAI (QRIS, Tapping, SiAnteng) */}
             <div className="w-full min-w-0 box-border overflow-hidden border-2 rounded-xl p-2.5 border-emerald-300 bg-emerald-50">
               <button
                 type="button"
@@ -1310,7 +1338,6 @@ export function PptScreen({
               )}
             </div>
 
-            {/* 3. PNP MANUAL */}
             <div className="w-full min-w-0 box-border overflow-hidden border-2 rounded-xl p-2.5 border-amber-300 bg-amber-50">
               <button
                 type="button"
@@ -1392,7 +1419,6 @@ export function PptScreen({
             />
           </div>
 
-          {/* AKUMULASI TOTAL SELAMA 1 SHIFT */}
           <div className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-4 space-y-3">
             <div className="text-center font-extrabold text-emerald-900 text-sm">
               AKUMULASI TOTAL SELAMA 1 SHIFT ({shift} · {tanggal})
@@ -1578,17 +1604,16 @@ export function PptScreen({
               disabled={sending}
               onClick={() => void handleValidasiKirim()}
               className={`w-full py-4 rounded-2xl text-white font-extrabold text-lg cursor-pointer disabled:opacity-60 ${
-                sudahTersimpan && unsentCountShift === 0
+                sudahTersimpan && unsentCountIdAktif === 0
                   ? 'bg-red-700 hover:bg-red-800'
                   : 'bg-emerald-600 hover:bg-emerald-700'
               }`}
             >
               {sending
                 ? 'MENGIRIM KE DATABASE...'
-                : `VALIDASI & KIRIM (${unsentCountShift} Draft${subtotalInput.total > 0 ? ' + Input Ini' : ''})`}
+                : `VALIDASI & KIRIM (${lb} ${rit} · ${unsentCountIdAktif} Draft${subtotalInput.total > 0 ? ' + Input Ini' : ''})`}
             </button>
 
-            {/* KOLOM LMB PPT (FORMAT BERBEDA DENGAN PRAMUJASA: REKAP HALTE PER SHIFT & PER ARMADA) */}
             <button
               type="button"
               onClick={() => setShowLmb((v) => !v)}
@@ -1866,11 +1891,8 @@ export function PptScreen({
                 </button>
               </>
             )}
-
-
           </div>
 
-          {/* LIHAT RIWAYAT TRANSAKSI PER ARMADA */}
           <div className="pt-2 text-center">
             <button
               type="button"
@@ -1989,7 +2011,6 @@ export function PptScreen({
         </div>
       </div>
 
-      {/* Navigasi Bar Bawah Fixed */}
       <ModuleBottomBar
         onOpenLostFound={onOpenLostFound}
         onSave={() => void handleValidasiKirim()}
@@ -1999,7 +2020,6 @@ export function PptScreen({
         saveLabel="SIMPAN DATABASE"
       />
 
-      {/* Modal Pengajuan Tukar Role (Persis Kotak Konfirmasi Login) */}
       <PengajuanTukarModal
         isOpen={showTukarModal}
         onClose={() => setShowTukarModal(false)}
@@ -2009,38 +2029,6 @@ export function PptScreen({
         dataOperasional={dataOperasional}
         masterPramudi={masterPramudi}
       />
-
-      {missingSequenceModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
-            <h3 className="font-extrabold text-base text-amber-950 flex items-center gap-2">
-              ⚠️ Peringatan Urutan Terlewat
-            </h3>
-            <p className="text-xs font-bold text-slate-700 leading-relaxed">
-              Armada sebelumnya (<span className="text-red-700 font-extrabold">{missingSequenceModal.join(', ')}</span>) pada rit <span className="font-extrabold">{rit}</span> belum diinput/divalidasi. Apakah Anda yakin ingin melewati dan melanjutkan validasi untuk <span className="font-extrabold">{lb}</span>?
-            </p>
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setMissingSequenceModal(null)}
-                className="flex-1 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-50 cursor-pointer text-xs"
-              >
-                Batal (Input Dulu)
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  setMissingSequenceModal(null);
-                  await handleValidasiKirimCore();
-                }}
-                className="flex-1 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 font-extrabold text-white cursor-pointer text-xs shadow-sm"
-              >
-                Tetap Lanjutkan
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

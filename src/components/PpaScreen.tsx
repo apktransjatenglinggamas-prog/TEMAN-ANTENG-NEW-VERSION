@@ -1,6 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, PackageSearch } from 'lucide-react';
-import { MasterPosItem, MasterRitMap, PpaRecord, TimerLookupData, TimerRecord, ToastType } from '../types/anteng';
+import {
+  ManifestRecord,
+  MasterPosItem,
+  MasterPramudiItem,
+  MasterPramujasaItem,
+  MasterRitMap,
+  OperasionalMap,
+  OperasionalRecord,
+  PpaRecord,
+  TimerLookupData,
+  TimerRecord,
+  ToastType,
+} from '../types/anteng';
 import {
   API_PPA,
   API_TIMER,
@@ -15,7 +26,6 @@ import {
   getAppsScriptJson,
   getMissingSequence,
   handleLogoutAbsensi,
-  hasSavedIdPerjalanan,
   hitungSelisihMenit,
   jamKeMenit,
   jamSekarangHHMM,
@@ -27,7 +37,6 @@ import {
   tglHariIni,
   tulisStorage,
 } from '../utils/anteng';
-import { BrandLogo } from './BrandLogo';
 import { LogoutModal } from './LogoutModal';
 import { ModuleBottomBar } from './ModuleBottomBar';
 import { ModuleCornerDecor, ModuleHeader } from './ModuleHeader';
@@ -40,16 +49,76 @@ interface PpaScreenProps {
   // JANGAN ambil arah dari MASTER_JADWAL. Kunci: LB + RIT -> { arah, terminal, terminalAkhir }.
   masterRit: MasterRitMap;
   masterPos?: MasterPosItem[];
+  dataOperasional?: OperasionalMap;
+  dataManifest?: ManifestRecord[];
+  masterPramudi?: MasterPramudiItem[];
+  masterPramujasa?: MasterPramujasaItem[];
   onBackToLogin: () => void;
   onOpenLostFound: () => void;
   showToast: (msg: string, type?: ToastType) => void;
   setGlobalLoading: (loading: boolean) => void;
 }
 
+const KODE_ID_PEGAWAI_REGEX = /^(P[RJMGD]|EMP|PEG|ID)[-_]?\d+$/i;
+
+function normalisasiKodePegawai(val: unknown): string {
+  return String(val ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+}
+
+function ekstrakNamaPegawai(val: unknown): string {
+  const raw = String(val ?? '').trim();
+  if (!raw || raw === '-' || KODE_ID_PEGAWAI_REGEX.test(raw)) return '';
+  const parts = raw.split(' - ');
+  const nama = parts.length > 1 ? parts.slice(1).join(' - ').trim() : raw;
+  return nama && nama !== '-' ? nama : '';
+}
+
+function bangunLookupPegawai(
+  items?: Array<{ id?: string; nama?: string }>
+): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!Array.isArray(items)) return map;
+  for (const item of items) {
+    if (!item) continue;
+    const nama = ekstrakNamaPegawai(item.nama);
+    if (!nama) continue;
+    const idRaw = String(item.id ?? '').trim().toUpperCase();
+    const idNorm = normalisasiKodePegawai(item.id);
+    if (idRaw) map.set(idRaw, nama);
+    if (idNorm) map.set(idNorm, nama);
+    map.set(nama.toUpperCase(), nama);
+  }
+  return map;
+}
+
+function selesaikanNamaPegawai(
+  kandidatList: Array<unknown>,
+  lookupMap: Map<string, string>
+): string {
+  for (const kandidat of kandidatList) {
+    const str = String(kandidat ?? '').trim();
+    if (!str || str === '-') continue;
+    const up = str.toUpperCase();
+    const norm = normalisasiKodePegawai(str);
+    if (lookupMap.has(up)) return lookupMap.get(up) || '-';
+    if (norm && lookupMap.has(norm)) return lookupMap.get(norm) || '-';
+    const namaLangsung = ekstrakNamaPegawai(str);
+    if (namaLangsung) return namaLangsung;
+  }
+  return '-';
+}
+
 export function PpaScreen({
   petugasNama,
   masterRit,
   masterPos = [],
+  dataOperasional = {},
+  dataManifest = [],
+  masterPramudi = [],
+  masterPramujasa = [],
   onBackToLogin,
   onOpenLostFound,
   showToast,
@@ -60,8 +129,8 @@ export function PpaScreen({
   const [tanggal, setTanggal] = useState(tglHariIni());
   const [pos, setPos] = useState(LIST_POS_PPA[0].value);
   const [koridor, setKoridor] = useState('KOR01');
-  const [lb, setLb] = useState('LB01');
-  const [rit, setRit] = useState('R01');
+  const [lb, setLb] = useState('LB06');
+  const [rit, setRit] = useState('R08');
   const [statusPerjalanan, setStatusPerjalanan] = useState('NORMAL');
   const [idPerjalananAsal, setIdPerjalananAsal] = useState('');
   const [titikGanti, setTitikGanti] = useState('TERMINAL_AWAL');
@@ -92,16 +161,96 @@ export function PpaScreen({
     [koridor, lb, rit, tanggal, isCadangan, idPerjalananAsal]
   );
 
+  const pramudiMap = useMemo(() => bangunLookupPegawai(masterPramudi), [masterPramudi]);
+  const pramujasaMap = useMemo(() => bangunLookupPegawai(masterPramujasa), [masterPramujasa]);
+
+  const operasionalCocok = useMemo((): OperasionalRecord | null => {
+    const entries = Object.values(dataOperasional || {});
+    if (entries.length === 0) return null;
+    const targetId = idPerjalanan.trim().toUpperCase();
+    const targetLb = lb.trim().toUpperCase();
+    const targetRit = rit.trim().toUpperCase();
+    const targetKor = koridor.trim().toUpperCase();
+
+    return (
+      entries.find(
+        (item) => item && String(item.idPerjalanan || '').trim().toUpperCase() === targetId
+      ) ||
+      entries.find(
+        (item) =>
+          item &&
+          String(item.idArmada || '').trim().toUpperCase() === targetLb &&
+          String(item.rit || '').trim().toUpperCase() === targetRit &&
+          (!item.koridor || String(item.koridor).trim().toUpperCase() === targetKor)
+      ) ||
+      entries.find(
+        (item) =>
+          item &&
+          String(item.idArmada || '').trim().toUpperCase() === targetLb &&
+          String(item.tanggalOperasional || '').trim() === tanggal
+      ) ||
+      null
+    );
+  }, [dataOperasional, idPerjalanan, lb, rit, koridor, tanggal]);
+
+  const manifestCocok = useMemo((): ManifestRecord | null => {
+    if (!Array.isArray(dataManifest) || dataManifest.length === 0) return null;
+    const targetManifestId = String(operasionalCocok?.idManifest || '').trim().toUpperCase();
+    const targetLb = lb.trim().toUpperCase();
+    const targetKor = koridor.trim().toUpperCase();
+
+    return (
+      (targetManifestId
+        ? dataManifest.find(
+            (m) => m && String(m.idManifest || '').trim().toUpperCase() === targetManifestId
+          )
+        : undefined) ||
+      dataManifest.find(
+        (m) =>
+          m &&
+          String(m.idArmada || '').trim().toUpperCase() === targetLb &&
+          String(m.tanggalOperasional || '').trim() === tanggal &&
+          (!m.koridor || String(m.koridor).trim().toUpperCase() === targetKor)
+      ) ||
+      dataManifest.find(
+        (m) => m && String(m.idArmada || '').trim().toUpperCase() === targetLb
+      ) ||
+      null
+    );
+  }, [dataManifest, operasionalCocok, lb, koridor, tanggal]);
+
+  const namaPramudiAktif = useMemo(
+    () =>
+      selesaikanNamaPegawai(
+        [
+          operasionalCocok?.idPramudi,
+          manifestCocok?.idPramudi,
+          timerData?.pramudi,
+        ],
+        pramudiMap
+      ),
+    [operasionalCocok, manifestCocok, timerData, pramudiMap]
+  );
+
+  const namaPramujasaAktif = useMemo(() => {
+    const timerRec = timerData as (TimerLookupData & { pramujasa?: string }) | null;
+    return selesaikanNamaPegawai(
+      [
+        operasionalCocok?.idPramujasa,
+        manifestCocok?.idPramujasaShift1,
+        manifestCocok?.idPramujasaShift2,
+        timerRec?.pramujasa,
+      ],
+      pramujasaMap
+    );
+  }, [operasionalCocok, manifestCocok, timerData, pramujasaMap]);
+
   // ===== ARAH dari MASTER_RIT (bukan MASTER_JADWAL, bukan ketikan manual) =====
-  // Kunci persis seperti PramujasaScreen: normalKunciJS(`${lb}-${rit}`) lalu fallback `rit`.
   const ritInfo = useMemo(() => {
     const kunci = normalKunciJS(`${lb}-${rit}`) || `${lb}-${rit}`;
     return masterRit?.[kunci] || masterRit?.[rit] || null;
   }, [lb, rit, masterRit]);
 
-  // Fallback arah dari nama POS, HANYA kalau MASTER_RIT tidak ketemu.
-  // POS seperti JOMPO_BK_BP artinya BK -> BP, jadi arahnya BP (tujuan akhir).
-  // POS seperti JOMPO_BP_BK artinya BP -> BK, jadi arahnya BK.
   const arahDariPos = useMemo(() => {
     const up = String(pos || '').toUpperCase();
     if (up.endsWith('_BK_BP') || up.endsWith('_BP')) return 'BP';
@@ -169,8 +318,6 @@ export function PpaScreen({
     return '-';
   }, [arahAktif, ritInfo]);
 
-  // Arah sebuah record lama (yang belum punya field arah): pakai field arah kalau ada,
-  // kalau tidak ada turunkan dari POS-nya, supaya headway lama tetap terkelompok benar.
   const arahOfRecord = (item: PpaRecord): string => {
     const rec = item as unknown as Record<string, unknown>;
     const a = String(rec.arah || rec.arahPerjalanan || '').toUpperCase();
@@ -181,7 +328,6 @@ export function PpaScreen({
     return '';
   };
 
-  // Ambil data Timer saat armada/rit berubah (dari server API_TIMER + fallback penyimpanan lokal Timer)
   useEffect(() => {
     let cancelled = false;
     const today = tglHariIni();
@@ -372,8 +518,6 @@ export function PpaScreen({
     );
   }, [jamTiba, timerData]);
 
-  // Waktu Tempuh (tampil): JAM TIBA POS - JAM BERANGKAT AKTUAL (Timer).
-  // Per baris, tidak peduli POS lain / arah lain. Versi angka murni disimpan di waktuTempuhMenit.
   const waktuTempuhMenit = useMemo(() => {
     if (!timerData?.aktual || !jamTiba) return null;
     return hitungSelisihMenit(timerData.aktual, jamTiba);
@@ -383,9 +527,6 @@ export function PpaScreen({
     return waktuTempuhMenit !== null ? `${waktuTempuhMenit} menit` : '-';
   }, [waktuTempuhMenit]);
 
-  // Headway (tampil, preview dari HP): HANYA dalam grup TANGGAL + POS + ARAH.
-  // Ini preview supaya petugas langsung lihat. Angka resmi dihitung ulang di code.gs
-  // dari seluruh Sheet, supaya benar antar HP. Bus pertama di grupnya -> BUS PERTAMA.
   const headwayInfo = useMemo(() => {
     const mSekarang = jamKeMenit(jamTiba);
     let busDepan: PpaRecord | null = null;
@@ -430,12 +571,6 @@ export function PpaScreen({
     }
   }, [riwayat]);
 
-  // ===== DUPLIKAT: kunci = ID_PERJALANAN + POS + ARAH (bukan ID saja) =====
-  // 1 bus yang sama BOLEH dicatat di POS berbeda dan di arah berbeda (itu baris beda).
-  // 1 bus di POS + ARAH yang sama persis TIDAK BOLEH double.
-  // Catatan: markSavedIdPerjalanan lama hanya kunci ID, jadi untuk keamanan ganda
-  // cek riwayat (ID+POS+ARAH) dipakai sebagai penentu utama di handleSimpan.
-  const kunciDuplikat = `${idPerjalanan}|${pos}|${arahAktif}`;
   const existingValidRecord = useMemo(
     () =>
       Boolean(
@@ -469,32 +604,39 @@ export function PpaScreen({
     [riwayat, tanggal]
   );
 
-  const buildWaPpa = (pl: PpaRecord) =>
-    `\u2705 *TEMAN ANTENG - VALIDASI PPA*\n` +
-    `ID_PERJALANAN: ${pl.idPerjalanan}\n` +
-    `Koridor: ${pl.koridor}\n` +
-    `Pola: ${pl.polaOperasional}\n` +
-    `Tanggal: ${pl.tanggal}\n` +
-    `Petugas PPA: ${pl.petugas}\n` +
-    `Bus: ${pl.noLambung} | Rit: ${pl.rit}\n` +
-    `POS: ${pl.pos}\n` +
-    `Arah: ${(pl as unknown as Record<string, unknown>).arah || '-'}\n` +
-    `JAM BERANGKAT AKTUAL (Timer): ${pl.aktual}\n` +
-    `Jam Tiba di POS: ${pl.jamTiba}\n` +
-    `Waktu Tempuh ke POS: ${pl.waktuTempuhKePos}\n` +
-    `Headway dengan Bus Depan: ${pl.headwayPos}\n` +
-    `All: ${pl.all} | Naik: ${pl.naik} | Turun: ${pl.turun}\n` +
-    `Ket: ${pl.keterangan}\n` +
-    `Status: ${pl.status}`;
+  const buildWaPpa = (pl: PpaRecord) => {
+    const rec = pl as unknown as Record<string, unknown>;
+    const pramudiVal = String(rec.pramudi ?? namaPramudiAktif ?? '-').trim() || '-';
+    const pramujasaVal = String(rec.pramujasa ?? namaPramujasaAktif ?? '-').trim() || '-';
+    const jamAktualVal = normalisasiJamHHMM(pl.aktual) || pl.aktual || '-';
+    const jamTibaVal = normalisasiJamHHMM(pl.jamTiba) || pl.jamTiba || '-';
+
+    return (
+      `\u2705 *TEMAN ANTENG - VALIDASI PPA*\n` +
+      `ID_PERJALANAN: ${pl.idPerjalanan}\n` +
+      `Koridor: ${pl.koridor}\n` +
+      `Pola: ${pl.polaOperasional}\n` +
+      `Tanggal: ${pl.tanggal}\n` +
+      `Petugas PPA: ${pl.petugas}\n` +
+      `Bus: ${pl.noLambung} | Rit: ${pl.rit}\n` +
+      `POS: ${pl.pos}\n` +
+      `Arah: ${String(rec.arah || '-')}\n` +
+      `JAM BERANGKAT AKTUAL (Timer): ${jamAktualVal}\n` +
+      `Jam Tiba di POS: ${jamTibaVal}\n` +
+      `Waktu Tempuh ke POS: ${pl.waktuTempuhKePos}\n` +
+      `Headway dengan Bus Depan: ${pl.headwayPos}\n` +
+      `Pramudi : ${pramudiVal}\n` +
+      `Pramujasa : ${pramujasaVal}\n` +
+      `All: ${pl.all} | Naik: ${pl.naik} | Turun: ${pl.turun}\n` +
+      `Ket: ${pl.keterangan}\n` +
+      `Status: ${pl.status}`
+    );
+  };
 
   const kirimKeServer = async (pl: PpaRecord) => {
     setSending(true);
     setGlobalLoading(true);
     try {
-      // Payload dikirim apa adanya (seperti sebelumnya) supaya code.gs PPA lama tetap jalan.
-      // code.gs PPA BARU membaca: arah (string), waktuTempuhMenit (angka),
-      // headwayMenit (angka, null = BUS PERTAMA), lalu menghitung ulang headway
-      // dari Sheet per grup TANGGAL+POS+ARAH dan menolak duplikat ID+POS+ARAH.
       const res = await postAppsScriptJson(API_PPA, pl, 25000);
 
       if (res.duplicate) {
@@ -556,7 +698,6 @@ export function PpaScreen({
       showToast('Pilih dulu No. Lambung yang diganti untuk LBC01.', 'warn');
       return;
     }
-    // Duplikat: ID + POS + ARAH. Cek riwayat lokal (kunci lengkap).
     const freshRiw = bacaStorage<PpaRecord>(STORAGE_PPA_KEY);
     if (
       freshRiw.some(
@@ -581,7 +722,7 @@ export function PpaScreen({
     }
 
     const now = new Date();
-    const jamAktualTimer = timerData?.aktual || '-';
+    const jamAktualTimer = normalisasiJamHHMM(timerData?.aktual) || timerData?.aktual || '-';
     const polaVal = timerData?.polaOperasional || 'REGULER';
     const ketVal = ket.trim() || '-';
     const allN = parseInt(allPnp, 10) || 0;
@@ -595,6 +736,8 @@ export function PpaScreen({
       posPPA: pos,
       arah: arahAktif,
       arahPerjalanan: arahAktif,
+      pramudi: namaPramudiAktif,
+      pramujasa: namaPramujasaAktif,
       jamTiba,
       jamTibaPos: jamTiba,
       aktual: jamAktualTimer,
@@ -655,7 +798,6 @@ export function PpaScreen({
       <ModuleCornerDecor />
 
       <div className="relative z-10 max-w-xl mx-auto min-h-screen flex flex-col">
-        {/* Header Biru + Subheader */}
         <ModuleHeader
           petugasNama={petugasNama}
           roleTitle="Petugas Pengawas Angkutan (PPA)"
@@ -831,7 +973,6 @@ export function PpaScreen({
             )}
           </div>
 
-          {/* Info Timer */}
           <div
             className={`rounded-2xl border-2 p-3.5 text-sm leading-relaxed ${
               loadingTimer
@@ -933,6 +1074,12 @@ export function PpaScreen({
             <div>
               <b>Headway dengan Bus Depan (grup Tanggal + POS + Arah):</b> {headwayPos}
             </div>
+            <div>
+              <b>Pramudi :</b> {namaPramudiAktif}
+            </div>
+            <div>
+              <b>Pramujasa :</b> {namaPramujasaAktif}
+            </div>
             <div className="text-xs text-slate-600">
               Headway resmi dihitung ulang di server dari seluruh Sheet — angka di sini preview dari HP ini.
             </div>
@@ -995,8 +1142,6 @@ export function PpaScreen({
                 </button>
               </>
             )}
-
-
           </div>
 
           <div className="pt-2 text-center">
@@ -1065,7 +1210,6 @@ export function PpaScreen({
         </div>
       </div>
 
-      {/* Navigasi Bar Bawah Fixed */}
       <ModuleBottomBar
         onOpenLostFound={onOpenLostFound}
         onSave={() => void handleSimpan()}
@@ -1075,7 +1219,6 @@ export function PpaScreen({
         saveLabel="SIMPAN DATABASE"
       />
 
-      {/* Modal Pengajuan Tukar Role (Persis Kotak Konfirmasi Login) */}
       <PengajuanTukarModal
         isOpen={showTukarModal}
         onClose={() => setShowTukarModal(false)}

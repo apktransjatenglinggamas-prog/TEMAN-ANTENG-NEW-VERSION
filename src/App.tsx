@@ -367,6 +367,9 @@ export default function App() {
           masterJadwal={masterJadwal}
           masterRit={masterRit}
           dataOperasional={dataOperasional}
+          dataManifest={dataManifest}
+          masterPramudi={masterPramudi}
+          masterPetugasPramujasa={masterPramujasa}
           onReloadMaster={loadMaster}
           onBackToLogin={backToLogin}
           onOpenLostFound={() => openLostFound('s2')}
@@ -384,11 +387,15 @@ export default function App() {
         />
       )}
 
-      {screen === 's4' && (
+   {screen === 's4' && (
         <PpaScreen
           petugasNama={petugasNama}
           masterRit={masterRit}
           masterPos={masterPos}
+          dataOperasional={dataOperasional}
+          dataManifest={dataManifest}
+          masterPramudi={masterPramudi}
+          masterPramujasa={masterPramujasa}
           onBackToLogin={backToLogin}
           onOpenLostFound={() => openLostFound('s4')}
           showToast={showToast}

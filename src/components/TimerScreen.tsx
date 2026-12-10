@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, PackageSearch, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import {
   MasterJadwalMap,
   MasterRitMap,
@@ -34,18 +34,51 @@ import {
   tglHariIni,
   tulisStorage,
 } from '../utils/anteng';
-import { BrandLogo } from './BrandLogo';
 import { LogoutModal } from './LogoutModal';
 import { ModuleBottomBar } from './ModuleBottomBar';
 import { ModuleCornerDecor, ModuleHeader } from './ModuleHeader';
 import { PengajuanTukarModal } from './PengajuanTukarModal';
 import { WhatsAppShareBox } from './WhatsAppShareBox';
 
+export type MasterPegawaiItem =
+  | string
+  | {
+      id?: string;
+      idPegawai?: string;
+      id_pegawai?: string;
+      idPramudi?: string;
+      id_pramudi?: string;
+      ID_PRAMUDI?: string;
+      idPramujasa?: string;
+      id_pramujasa?: string;
+      ID_PRAMUJASA?: string;
+      kode?: string;
+      nama?: string;
+      namaLengkap?: string;
+      nama_lengkap?: string;
+      namaPramudi?: string;
+      nama_pramudi?: string;
+      namaPramujasa?: string;
+      nama_pramujasa?: string;
+      petugas?: string;
+    };
+
+export type MasterPegawaiSumber = MasterPegawaiMap | Array<Record<string, unknown>>;
+export type MasterPegawaiMap = Record<string, MasterPegawaiItem>;
+export type DataManifestRow = Record<string, unknown>;
+export type DataManifestSumber =
+  | Array<DataManifestRow>
+  | Record<string, DataManifestRow>
+  | undefined;
+
 interface TimerScreenProps {
   petugasNama: string;
   masterJadwal: MasterJadwalMap;
   masterRit: MasterRitMap;
   dataOperasional?: OperasionalMap;
+  dataManifest?: DataManifestSumber;
+  masterPramudi?: MasterPegawaiSumber;
+  masterPetugasPramujasa?: MasterPegawaiSumber;
   onReloadMaster: () => Promise<void>;
   onBackToLogin: () => void;
   onOpenLostFound: () => void;
@@ -53,11 +86,116 @@ interface TimerScreenProps {
   setGlobalLoading: (loading: boolean) => void;
 }
 
+const isKodeIdPegawai = (val: string) =>
+  /^(P[RJMGD]|EMP|PEG|ID)[-_]?\d+$/i.test(val.trim());
+
+const bersihkanNamaPegawai = (val: unknown): string => {
+  const s = String(val ?? '').trim();
+  if (!s || s === '-' || isKodeIdPegawai(s)) return '';
+  const parts = s.split(' - ');
+  return (parts.length > 1 ? parts.slice(1).join(' - ').trim() : s) || '';
+};
+
+const ekstrakNamaDariItem = (item: unknown): string => {
+  if (!item) return '';
+  if (typeof item === 'string') return bersihkanNamaPegawai(item);
+  if (typeof item === 'object') {
+    const obj = item as Record<string, unknown>;
+    const kandidat = [
+      obj.nama,
+      obj.namaLengkap,
+      obj.nama_lengkap,
+      obj.namaPramudi,
+      obj.nama_pramudi,
+      obj.namaPramujasa,
+      obj.nama_pramujasa,
+      obj.petugas,
+    ];
+    for (const c of kandidat) {
+      const bersih = bersihkanNamaPegawai(c);
+      if (bersih) return bersih;
+    }
+  }
+  return '';
+};
+
+const bangunLookupPegawai = (sumber?: MasterPegawaiSumber): Map<string, string> => {
+  const map = new Map<string, string>();
+  if (!sumber) return map;
+
+  const simpan = (rawKey: unknown, rawNama: unknown) => {
+    const key = String(rawKey ?? '').trim().toUpperCase();
+    const nama = ekstrakNamaDariItem(rawNama) || bersihkanNamaPegawai(rawNama);
+    if (!key || !nama) return;
+    map.set(key, nama);
+  };
+
+  if (Array.isArray(sumber)) {
+    for (const row of sumber) {
+      if (!row || typeof row !== 'object') continue;
+      const r = row as Record<string, unknown>;
+      const nama = ekstrakNamaDariItem(r);
+      const keys = [
+        r.id,
+        r.kode,
+        r.idPegawai,
+        r.id_pegawai,
+        r.idPramudi,
+        r.id_pramudi,
+        r.ID_PRAMUDI,
+        r.idPramujasa,
+        r.id_pramujasa,
+        r.ID_PRAMUJASA,
+      ];
+      for (const k of keys) {
+        simpan(k, nama);
+      }
+    }
+    return map;
+  }
+
+  for (const [k, v] of Object.entries(sumber)) {
+    simpan(k, v);
+    if (v && typeof v === 'object') {
+      const r = v as Record<string, unknown>;
+      simpan(r.id, v);
+      simpan(r.kode, v);
+      simpan(r.idPramudi ?? r.id_pramudi ?? r.ID_PRAMUDI, v);
+      simpan(r.idPramujasa ?? r.id_pramujasa ?? r.ID_PRAMUJASA, v);
+    }
+  }
+
+  return map;
+};
+
+const formatNamaValidasi = (
+  rawVal: unknown,
+  lookupMaster?: Map<string, string>,
+  fallback?: string
+): string => {
+  const kandidatList = [rawVal, fallback];
+  for (const cand of kandidatList) {
+    const cleaned = String(cand ?? '').trim();
+    if (!cleaned || cleaned === '-') continue;
+
+    const fromMap = lookupMaster?.get(cleaned.toUpperCase());
+    const bersihMap = bersihkanNamaPegawai(fromMap);
+    if (bersihMap) return bersihMap;
+
+    const bersihCand = bersihkanNamaPegawai(cleaned);
+    if (bersihCand) return bersihCand;
+  }
+  return '-';
+};
+
 export function TimerScreen({
   petugasNama,
   masterJadwal,
   masterRit,
   dataOperasional,
+  dataManifest,
+  masterPramudi,
+  masterPetugasPramujasa,
   onReloadMaster,
   onBackToLogin,
   onOpenLostFound,
@@ -121,6 +259,179 @@ export function TimerScreen({
   const polaDariOperasional = (operasionalRecord?.polaOperasional || '').toUpperCase().trim();
   const pola = polaDariOperasional || 'REGULER';
 
+  const lookupPramujasa = useMemo(
+    () => bangunLookupPegawai(masterPetugasPramujasa),
+    [masterPetugasPramujasa]
+  );
+
+  const lookupPramudi = useMemo(
+    () => bangunLookupPegawai(masterPramudi),
+    [masterPramudi]
+  );
+
+  const sumberManifestGabungan = useMemo<DataManifestSumber>(() => {
+    if (dataManifest) return dataManifest;
+    const op = operasionalRecord as Record<string, unknown> | undefined;
+    if (op && typeof op === 'object') {
+      if (Array.isArray(op.DATA_MANIFEST)) return op.DATA_MANIFEST as Array<DataManifestRow>;
+      if (Array.isArray(op.dataManifest)) return op.dataManifest as Array<DataManifestRow>;
+      return [op];
+    }
+    return undefined;
+  }, [dataManifest, operasionalRecord]);
+
+  const cariDariDataManifest = (
+    sumber: DataManifestSumber,
+    target: {
+      idPerjalanan: string;
+      idManifest?: string;
+      noLambung: string;
+      rit: string;
+      tanggal: string;
+    },
+    role: 'PRAMUDI' | 'PRAMUJASA'
+  ): string => {
+    if (!sumber) return '';
+
+    const rows: DataManifestRow[] = Array.isArray(sumber)
+      ? sumber
+      : Object.values(sumber).filter((v): v is DataManifestRow =>
+          Boolean(v && typeof v === 'object')
+        );
+
+    const idPerjUp = target.idPerjalanan.trim().toUpperCase();
+    const idManUp = String(target.idManifest ?? '').trim().toUpperCase();
+    const lbUp = target.noLambung.trim().toUpperCase();
+    const ritUp = target.rit.trim().toUpperCase();
+    const tglTrim = target.tanggal.trim();
+
+    const keysNama =
+      role === 'PRAMUDI'
+        ? ['namaPramudi', 'nama_pramudi', 'NAMA_PRAMUDI', 'pramudi', 'PRAMUDI']
+        : ['namaPramujasa', 'nama_pramujasa', 'NAMA_PRAMUJASA', 'pramujasa', 'PRAMUJASA'];
+
+    const keysId =
+      role === 'PRAMUDI'
+        ? ['idPramudi', 'id_pramudi', 'ID_PRAMUDI']
+        : ['idPramujasa', 'id_pramujasa', 'ID_PRAMUJASA'];
+
+    const ambilDariRow = (row: DataManifestRow): string => {
+      for (const k of keysNama) {
+        const nama = bersihkanNamaPegawai(row[k]);
+        if (nama) return nama;
+      }
+      for (const k of keysId) {
+        const rawId = String(row[k] ?? '').trim().toUpperCase();
+        if (rawId) {
+          const mapped =
+            role === 'PRAMUDI' ? lookupPramudi.get(rawId) : lookupPramujasa.get(rawId);
+          const bersih = bersihkanNamaPegawai(mapped);
+          if (bersih) return bersih;
+        }
+      }
+      return '';
+    };
+
+    for (const row of rows) {
+      const rowIdPerj = String(
+        row.ID_PERJALANAN ?? row.idPerjalanan ?? row.id_perjalanan ?? ''
+      )
+        .trim()
+        .toUpperCase();
+      const rowIdMan = String(
+        row.ID_MANIFEST ?? row.idManifest ?? row.id_manifest ?? ''
+      )
+        .trim()
+        .toUpperCase();
+      if ((idPerjUp && rowIdPerj === idPerjUp) || (idManUp && rowIdMan === idManUp)) {
+        const ketemu = ambilDariRow(row);
+        if (ketemu) return ketemu;
+      }
+    }
+
+    for (const row of rows) {
+      const rowLb = String(
+        row.ID_ARMADA ?? row.noLambung ?? row.no_lambung ?? row.lb ?? ''
+      )
+        .trim()
+        .toUpperCase();
+      const rowRit = String(row.ID_RIT ?? row.rit ?? '').trim().toUpperCase();
+      const rowTgl = String(
+        row.TANGGAL_OPERASIONAL ?? row.tanggal ?? row.TANGGAL ?? ''
+      ).trim();
+
+      if (rowLb === lbUp && rowRit === ritUp && (!rowTgl || rowTgl === tglTrim)) {
+        const ketemu = ambilDariRow(row);
+        if (ketemu) return ketemu;
+      }
+    }
+
+    for (const row of rows) {
+      const rowLb = String(
+        row.ID_ARMADA ?? row.noLambung ?? row.no_lambung ?? row.lb ?? ''
+      )
+        .trim()
+        .toUpperCase();
+      const rowTgl = String(
+        row.TANGGAL_OPERASIONAL ?? row.tanggal ?? row.TANGGAL ?? ''
+      ).trim();
+      if (rowLb === lbUp && (!rowTgl || rowTgl === tglTrim)) {
+        const ketemu = ambilDariRow(row);
+        if (ketemu) return ketemu;
+      }
+    }
+
+    return '';
+  };
+
+  const namaPramudi = useMemo(() => {
+    const fromManifest = cariDariDataManifest(
+      sumberManifestGabungan,
+      { idPerjalanan, noLambung: lb, rit, tanggal },
+      'PRAMUDI'
+    );
+    if (fromManifest) return fromManifest;
+
+    const op = operasionalRecord as Record<string, unknown> | undefined;
+    const raw =
+      op?.namaPramudi ??
+      op?.nama_pramudi ??
+      op?.ID_PRAMUDI ??
+      op?.idPramudi ??
+      op?.id_pramudi ??
+      op?.pramudi ??
+      '';
+    return formatNamaValidasi(raw, lookupPramudi, '-');
+  }, [sumberManifestGabungan, idPerjalanan, lb, rit, tanggal, operasionalRecord, lookupPramudi]);
+
+  const namaPramujasa = useMemo(() => {
+    const fromManifest = cariDariDataManifest(
+      sumberManifestGabungan,
+      { idPerjalanan, noLambung: lb, rit, tanggal },
+      'PRAMUJASA'
+    );
+    if (fromManifest) return fromManifest;
+
+    const op = operasionalRecord as Record<string, unknown> | undefined;
+    const raw =
+      op?.namaPramujasa ??
+      op?.nama_pramujasa ??
+      op?.ID_PRAMUJASA ??
+      op?.idPramujasa ??
+      op?.id_pramujasa ??
+      op?.pramujasa ??
+      '';
+    return formatNamaValidasi(raw, lookupPramujasa, '-');
+  }, [
+    sumberManifestGabungan,
+    idPerjalanan,
+    lb,
+    rit,
+    tanggal,
+    operasionalRecord,
+    lookupPramujasa,
+  ]);
+
   const targetBusForRit = isCadangan && idPerjalananAsal.trim() ? idPerjalananAsal.trim() : lb;
 
   const ritInfo = useMemo(() => {
@@ -155,7 +466,6 @@ export function TimerScreen({
 
   const prevLbRef = useRef(lb);
 
-  // Sinkronkan TimeTable dari Master saat koridor/lb/rit/pola/masterJadwal berubah
   useEffect(() => {
     const today = tglHariIni();
     setTanggal(today);
@@ -203,7 +513,6 @@ export function TimerScreen({
     return '';
   }, [jadwal, aktual]);
 
-  // Cek apakah ID_PERJALANAN sudah pernah tercatat di server Timer
   useEffect(() => {
     let cancelled = false;
     setServerDuplicate(false);
@@ -232,14 +541,12 @@ export function TimerScreen({
     };
   }, [idPerjalanan]);
 
-  // Reset manual flag saat ID_PERJALANAN berubah agar kolom PNP Turun siap diisi otomatis
   useEffect(() => {
     turPnpManualRef.current = false;
     setTurPnp('0');
     setPramTurunInfo(null);
   }, [idPerjalanan]);
 
-  // Ambil otomatis PNP Turun terakhir di halte terakhir dari database Pramujasa untuk ID_PERJALANAN yang sama
   useEffect(() => {
     let cancelled = false;
     const ambilPnpTurunPramujasa = async () => {
@@ -290,7 +597,6 @@ export function TimerScreen({
     [riwayat, idPerjalanan]
   );
 
-  // Kunci duplikat jika ada di server, atau tersimpan di lokal saat server belum mengonfirmasi tidakKetemu
   const sudahTerkirim = Boolean(
     serverDuplicate ||
       (!serverConfirmedAbsent &&
@@ -312,21 +618,55 @@ export function TimerScreen({
     showToast('Data Master Jadwal & Terminal diperbarui.', 'ok');
   };
 
-  const buildWaMessage = (pl: TimerRecord) =>
-    `✅ *TEMAN ANTENG - VALIDASI TIMER*\n` +
-    `ID_PERJALANAN: ${pl.idPerjalanan}\n` +
-    `Koridor: ${pl.koridor}\n` +
-    `Pola: ${pl.polaOperasional}\n` +
-    `Tanggal: ${pl.tanggal}\n` +
-    `Petugas: ${pl.petugas}\n` +
-    `Bus: ${pl.noLambung} | Rit: ${pl.rit}\n` +
-    `Terminal: ${pl.terminal}\n` +
-    `Jadwal: ${pl.jadwal}\n` +
-    `Aktual: ${pl.aktual}\n` +
-    `PNP: Total ${pl.pnpNaik}\n` +
-    `Transit ${pl.pnpTransit} | Turun ${pl.pnpTurun}\n` +
-    `Kendala: ${pl.kendala}\n` +
-    `Catatan: ${pl.catatan}`;
+  const buildWaMessage = (pl: TimerRecord) => {
+    const rec = pl as TimerRecord & {
+      petugas?: string;
+      pramudi?: string;
+      pramujasa?: string;
+      idManifest?: string;
+    };
+
+    const petugasValidasi =
+      bersihkanNamaPegawai(rec.petugas) ||
+      bersihkanNamaPegawai(petugasNama) ||
+      String(rec.petugas || petugasNama || '-').trim() ||
+      '-';
+
+    const manifestCtx = {
+      idPerjalanan: pl.idPerjalanan,
+      idManifest: rec.idManifest,
+      noLambung: pl.noLambung,
+      rit: pl.rit,
+      tanggal: pl.tanggal,
+    };
+
+    const pramudiVal =
+      cariDariDataManifest(sumberManifestGabungan, manifestCtx, 'PRAMUDI') ||
+      formatNamaValidasi(rec.pramudi, lookupPramudi, namaPramudi);
+
+    const pramujasaVal =
+      cariDariDataManifest(sumberManifestGabungan, manifestCtx, 'PRAMUJASA') ||
+      formatNamaValidasi(rec.pramujasa, lookupPramujasa, namaPramujasa);
+
+    return (
+      `✅ *TEMAN ANTENG - VALIDASI TIMER*\n` +
+      `ID_PERJALANAN: ${pl.idPerjalanan}\n` +
+      `Koridor: ${pl.koridor}\n` +
+      `Pola: ${pl.polaOperasional}\n` +
+      `Tanggal: ${pl.tanggal}\n` +
+      `Petugas: ${petugasValidasi}\n` +
+      `Bus: ${pl.noLambung} | Rit: ${pl.rit}\n` +
+      `Terminal: ${pl.terminal}\n` +
+      `Jadwal: ${pl.jadwal}\n` +
+      `Aktual: ${pl.aktual}\n` +
+      `PNP: Total ${pl.pnpNaik}\n` +
+      `Transit ${pl.pnpTransit} | Turun ${pl.pnpTurun}\n` +
+      `Pramudi : ${pramudiVal}\n` +
+      `Pramujasa : ${pramujasaVal}\n` +
+      `Kendala: ${pl.kendala}\n` +
+      `Catatan: ${pl.catatan}`
+    );
+  };
 
   const activeWaMsg = useMemo(() => {
     if (lastWaMsg) return lastWaMsg;
@@ -334,7 +674,16 @@ export function TimerScreen({
       return buildWaMessage(existingRecord);
     }
     return '';
-  }, [lastWaMsg, existingRecord]);
+  }, [
+    lastWaMsg,
+    existingRecord,
+    petugasNama,
+    namaPramujasa,
+    namaPramudi,
+    lookupPramujasa,
+    lookupPramudi,
+    sumberManifestGabungan,
+  ]);
 
   const kirimKeServer = async (pl: TimerRecord) => {
     setSending(true);
@@ -407,7 +756,6 @@ export function TimerScreen({
       return;
     }
 
-    // Verifikasi ke server Timer sebelum kirim (timeout singkat agar tidak menghambat saat offline)
     let confirmedAbsentOnServer = serverConfirmedAbsent;
     const tm = await getAppsScriptJson<TimerLookupData>(
       `${API_TIMER}?idPerjalanan=${encodeURIComponent(idPerjalanan)}&t=${Date.now()}`,
@@ -446,8 +794,10 @@ export function TimerScreen({
       `${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}-` +
       String(Math.floor(Math.random() * 900) + 100);
 
-    const pl: TimerRecord = {
+    const pl: TimerRecord & { pramujasa?: string; pramudi?: string } = {
       petugas: petugasNama,
+      pramudi: namaPramudi,
+      pramujasa: namaPramujasa,
       tanggal,
       koridor,
       noLambung: lb,
@@ -502,14 +852,14 @@ export function TimerScreen({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const ketKurang = jamBerbeda && (catatan.trim() === '' || catatan.trim() === '-' || catatan.trim().length < 3);
+  const ketKurang =
+    jamBerbeda && (catatan.trim() === '' || catatan.trim() === '-' || catatan.trim().length < 3);
 
   return (
     <div className="relative min-h-screen bg-slate-50 pb-28 overflow-x-hidden [color-scheme:light]">
       <ModuleCornerDecor />
 
       <div className="relative z-10 max-w-xl mx-auto min-h-screen flex flex-col">
-        {/* Header Biru + Subheader */}
         <ModuleHeader
           petugasNama={petugasNama}
           roleTitle="Petugas Timer"
@@ -592,35 +942,65 @@ export function TimerScreen({
           {tampilPanelCadangan && (
             <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-3.5 space-y-2.5">
               <p className="font-extrabold text-amber-900">🚌 ARMADA CADANGAN AKTIF — {lb}</p>
-              <p className="text-xs text-amber-800">Bus ini menggantikan bus reguler. Lengkapi keterangan pengganti di bawah.</p>
+              <p className="text-xs text-amber-800">
+                Bus ini menggantikan bus reguler. Lengkapi keterangan pengganti di bawah.
+              </p>
               <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1">Status Perjalanan</label>
-                <select value={statusPerjalanan} onChange={(e) => setStatusPerjalanan(e.target.value)} className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white">
+                <label className="block text-xs font-extrabold text-slate-700 mb-1">
+                  Status Perjalanan
+                </label>
+                <select
+                  value={statusPerjalanan}
+                  onChange={(e) => setStatusPerjalanan(e.target.value)}
+                  className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white"
+                >
                   <option value="PENGGANTI">PENGGANTI</option>
                   <option value="LANJUTAN_SETELAH_PERBAIKAN">LANJUTAN_SETELAH_PERBAIKAN</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1">Menggantikan No. Lambung (Bus Reguler)</label>
-                <select value={idPerjalananAsal} onChange={(e) => setIdPerjalananAsal(e.target.value)} className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white">
+                <label className="block text-xs font-extrabold text-slate-700 mb-1">
+                  Menggantikan No. Lambung (Bus Reguler)
+                </label>
+                <select
+                  value={idPerjalananAsal}
+                  onChange={(e) => setIdPerjalananAsal(e.target.value)}
+                  className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white"
+                >
                   <option value="">-- Pilih No. Lambung yang Diganti --</option>
                   {LIST_LB.filter((b) => b !== 'LBC01' && b !== 'LBCO1').map((b) => (
-                    <option key={b} value={b}>{b}</option>
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
                   ))}
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-extrabold text-slate-700 mb-1">Titik Ganti</label>
-                  <select value={titikGanti} onChange={(e) => setTitikGanti(e.target.value)} className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white">
+                  <label className="block text-xs font-extrabold text-slate-700 mb-1">
+                    Titik Ganti
+                  </label>
+                  <select
+                    value={titikGanti}
+                    onChange={(e) => setTitikGanti(e.target.value)}
+                    className="w-full px-2 py-3 rounded-xl border-2 border-slate-800 font-bold text-center bg-white"
+                  >
                     <option value="TERMINAL_AWAL">TERMINAL_AWAL</option>
                     <option value="TENGAH_JALAN">TENGAH_JALAN</option>
                     <option value="AKHIR_RIT">AKHIR_RIT</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-extrabold text-slate-700 mb-1">Halte Titik Ganti</label>
-                  <input type="text" placeholder="Nama halte (jika tengah jalan)" value={halteTitikGanti} onChange={(e) => setHalteTitikGanti(e.target.value)} className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-white font-bold text-center" />
+                  <label className="block text-xs font-extrabold text-slate-700 mb-1">
+                    Halte Titik Ganti
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Nama halte (jika tengah jalan)"
+                    value={halteTitikGanti}
+                    onChange={(e) => setHalteTitikGanti(e.target.value)}
+                    className="w-full px-3 py-3 rounded-xl border-2 border-slate-800 bg-white font-bold text-center"
+                  />
                 </div>
               </div>
             </div>
@@ -640,7 +1020,10 @@ export function TimerScreen({
               </label>
               <input
                 type="text"
-                value={polaDariOperasional || (Object.keys(dataOperasional || {}).length === 0 ? 'Memuat...' : 'REGULER')}
+                value={
+                  polaDariOperasional ||
+                  (Object.keys(dataOperasional || {}).length === 0 ? 'Memuat...' : 'REGULER')
+                }
                 readOnly
                 className="w-full px-3 py-2.5 rounded-2xl border-2 border-[#005ea6] bg-slate-50 font-black text-center text-slate-900 shadow-xs cursor-not-allowed"
               />
@@ -796,7 +1179,9 @@ export function TimerScreen({
             </label>
             <div
               className={`rounded-xl p-1 ${
-                jamBerbeda ? 'bg-amber-100 border-2 border-red-600' : 'bg-amber-100 border border-amber-300'
+                jamBerbeda
+                  ? 'bg-amber-100 border-2 border-red-600'
+                  : 'bg-amber-100 border border-amber-300'
               }`}
             >
               <input
@@ -854,11 +1239,8 @@ export function TimerScreen({
                 INPUT BUS BERIKUTNYA
               </button>
             )}
-
-
           </div>
 
-          {/* Toggle Riwayat */}
           <div className="pt-2 text-center">
             <button
               type="button"
@@ -924,7 +1306,6 @@ export function TimerScreen({
         </div>
       </div>
 
-      {/* Navigasi Bar Bawah Fixed */}
       <ModuleBottomBar
         onOpenLostFound={onOpenLostFound}
         onSave={() => void handleSimpan()}
@@ -934,7 +1315,6 @@ export function TimerScreen({
         saveLabel="SIMPAN DATABASE"
       />
 
-      {/* Modal Pengajuan Tukar Role (Persis Kotak Konfirmasi Login) */}
       <PengajuanTukarModal
         isOpen={showTukarModal}
         onClose={() => setShowTukarModal(false)}
@@ -951,7 +1331,13 @@ export function TimerScreen({
               ⚠️ Peringatan Urutan Terlewat
             </h3>
             <p className="text-xs font-bold text-slate-700 leading-relaxed">
-              Armada sebelumnya (<span className="text-red-700 font-extrabold">{missingSequenceModal.join(', ')}</span>) pada rit <span className="font-extrabold">{rit}</span> belum diinput/diperiksa. Apakah Anda yakin ingin melewati dan melanjutkan input untuk <span className="font-extrabold">{lb}</span>?
+              Armada sebelumnya (
+              <span className="text-red-700 font-extrabold">
+                {missingSequenceModal.join(', ')}
+              </span>
+              ) pada rit <span className="font-extrabold">{rit}</span> belum diinput/diperiksa.
+              Apakah Anda yakin ingin melewati dan melanjutkan input untuk{' '}
+              <span className="font-extrabold">{lb}</span>?
             </p>
             <div className="flex gap-2 pt-2">
               <button
