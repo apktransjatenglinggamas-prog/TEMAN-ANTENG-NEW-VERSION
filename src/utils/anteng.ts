@@ -2464,3 +2464,24 @@ export async function salinTeksClipboard(text: string): Promise<boolean> {
     return false;
   }
 }
+
+export function getMissingSequence(
+  lb: string,
+  rit: string,
+  tanggal: string,
+  riwayat: Array<{ noLambung?: string; rit?: string; tanggal?: string; status?: string }>
+): string[] {
+  if (lb === 'LBC01' || lb === 'LBCO1' || !lb) return [];
+  const regList = LIST_LB.filter((b) => b !== 'LBC01' && b !== 'LBCO1');
+  const idx = regList.indexOf(lb);
+  if (idx <= 0) return [];
+
+  const precedingLb = regList.slice(0, idx);
+  const recordedLbForRit = new Set(
+    riwayat
+      .filter((r) => r && (!r.tanggal || r.tanggal === tanggal) && String(r.rit || '').toUpperCase() === String(rit || '').toUpperCase() && r.status !== 'GAGAL_KIRIM')
+      .map((r) => r.noLambung)
+  );
+
+  return precedingLb.filter((b) => !recordedLbForRit.has(b));
+}

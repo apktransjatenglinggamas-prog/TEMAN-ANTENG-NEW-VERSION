@@ -26,6 +26,7 @@ import {
   findOperasionalRecord,
   formatRupiah,
   getAppsScriptJson,
+  getMissingSequence,
   handleLogoutAbsensi,
   hasSavedIdPerjalanan,
   jamSekarangHHMM,
@@ -604,7 +605,9 @@ export function PptScreen({
     showToast('Transaksi sementara PPT dihapus.', 'ok');
   };
 
-  const handleValidasiKirim = async () => {
+  const [missingSequenceModal, setMissingSequenceModal] = useState<string[] | null>(null);
+
+  const handleValidasiKirimCore = async () => {
     if (sending) return;
     if (isCadangan && !idPerjalananAsal.trim()) {
       showToast('Pilih dulu No. Lambung yang diganti untuk LBC01.', 'warn');
@@ -804,6 +807,12 @@ export function PptScreen({
       `${armadaRitLines}\n` +
       `Armada Tervalidasi : ${unsentItems.length} ID_PERJALANAN\n` +
       `Pnp Tunai : ${ringkasShift.totalTunai} org\n` +
+      `  • Umum : ${ringkasShift.tunai.umum} org\n` +
+      `  • Pelajar : ${ringkasShift.tunai.pelajar} org\n` +
+      `  • Buruh : ${ringkasShift.tunai.buruh} org\n` +
+      `  • Lansia : ${ringkasShift.tunai.lansia} org\n` +
+      `  • Veteran : ${ringkasShift.tunai.veteran} org\n` +
+      `  • Disabilitas : ${ringkasShift.tunai.disabilitas} org\n` +
       `Pnp Non-Tunai : ${ringkasShift.totalNonTunai} org\n` +
       `  • QRIS : ${ringkasShift.totalQris} org\n` +
       `  • Tapping : ${ringkasShift.totalTapping} org\n` +
@@ -826,6 +835,7 @@ export function PptScreen({
           );
           tulisStorage(STORAGE_PPT_KEY, updated);
           setRiwayat(updated);
+          setLastWaMsg(waText);
           showToast(res.error || 'ID_PERJALANAN SUDAH ADA di database PPT.', 'err');
           return;
         }
@@ -838,6 +848,7 @@ export function PptScreen({
           );
           tulisStorage(STORAGE_PPT_KEY, updated);
           setRiwayat(updated);
+          setLastWaMsg(waText);
           showToast(
             res.networkError
               ? 'Gagal terhubung ke server. Data tersimpan di transaksi sementara (GAGAL_KIRIM).'
@@ -871,6 +882,16 @@ export function PptScreen({
       setSending(false);
       setGlobalLoading(false);
     }
+  };
+
+  const handleValidasiKirim = async () => {
+    if (sending) return;
+    const missing = getMissingSequence(lb, rit, tanggal, riwayat);
+    if (missing.length > 0) {
+      setMissingSequenceModal(missing);
+      return;
+    }
+    await handleValidasiKirimCore();
   };
 
   const handleReset = () => {
@@ -1988,6 +2009,38 @@ export function PptScreen({
         dataOperasional={dataOperasional}
         masterPramudi={masterPramudi}
       />
+
+      {missingSequenceModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+            <h3 className="font-extrabold text-base text-amber-950 flex items-center gap-2">
+              ⚠️ Peringatan Urutan Terlewat
+            </h3>
+            <p className="text-xs font-bold text-slate-700 leading-relaxed">
+              Armada sebelumnya (<span className="text-red-700 font-extrabold">{missingSequenceModal.join(', ')}</span>) pada rit <span className="font-extrabold">{rit}</span> belum diinput/divalidasi. Apakah Anda yakin ingin melewati dan melanjutkan validasi untuk <span className="font-extrabold">{lb}</span>?
+            </p>
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setMissingSequenceModal(null)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-50 cursor-pointer text-xs"
+              >
+                Batal (Input Dulu)
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setMissingSequenceModal(null);
+                  await handleValidasiKirimCore();
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 font-extrabold text-white cursor-pointer text-xs shadow-sm"
+              >
+                Tetap Lanjutkan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

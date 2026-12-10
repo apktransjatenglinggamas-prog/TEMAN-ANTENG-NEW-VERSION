@@ -562,18 +562,6 @@ export function PramujasaScreen({
     }
 
     let currentRiw = bacaStorage<PramujasaRecord>(STORAGE_PRAM_KEY);
-    const ringkasCek = hitungRingkasanLokal(currentRiw);
-    const turunInputCek = Math.max(0, parseInt(turunHalte, 10) || 0);
-    const totalPnpRit = ringkasCek.totalRit + ringkasCek.totalPPTRit + subtotalHalte.total + subtotalHalte.subPPT;
-    const totalTurunRit = ringkasCek.totalTurunRit + turunInputCek;
-    if (totalTurunRit !== totalPnpRit) {
-      setErrorTotal({ pnp: totalPnpRit, turun: totalTurunRit });
-      showToast(
-        `Total PNP 1 rit (${totalPnpRit}) tidak sama dengan Total Turun 1 rit (${totalTurunRit}). Perbaiki data terlebih dahulu: samakan Total Turun dengan Total PNP (termasuk PPT).`,
-        'err'
-      );
-      return;
-    }
     setErrorTotal(null);
 
     if (

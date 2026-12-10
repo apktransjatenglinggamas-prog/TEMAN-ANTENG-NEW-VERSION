@@ -13,6 +13,7 @@ import {
   STORAGE_TIMER_KEY,
   bacaStorage,
   getAppsScriptJson,
+  getMissingSequence,
   handleLogoutAbsensi,
   hasSavedIdPerjalanan,
   hitungSelisihMenit,
@@ -547,7 +548,9 @@ export function PpaScreen({
     }
   };
 
-  const handleSimpan = async () => {
+  const [missingSequenceModal, setMissingSequenceModal] = useState<string[] | null>(null);
+
+  const handleSimpanCore = async () => {
     if (sending) return;
     if (isCadangan && !idPerjalananAsal.trim()) {
       showToast('Pilih dulu No. Lambung yang diganti untuk LBC01.', 'warn');
@@ -622,6 +625,16 @@ export function PpaScreen({
     } as PpaRecord;
 
     await kirimKeServer(pl);
+  };
+
+  const handleSimpan = async () => {
+    if (sending) return;
+    const missing = getMissingSequence(lb, rit, tanggal, riwayat);
+    if (missing.length > 0) {
+      setMissingSequenceModal(missing);
+      return;
+    }
+    await handleSimpanCore();
   };
 
   const handleReset = () => {
@@ -1070,6 +1083,38 @@ export function PpaScreen({
         currentRole="PPA"
         showToast={showToast}
       />
+
+      {missingSequenceModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+            <h3 className="font-extrabold text-base text-amber-950 flex items-center gap-2">
+              ⚠️ Peringatan Urutan Terlewat
+            </h3>
+            <p className="text-xs font-bold text-slate-700 leading-relaxed">
+              Armada sebelumnya (<span className="text-red-700 font-extrabold">{missingSequenceModal.join(', ')}</span>) pada rit <span className="font-extrabold">{rit}</span> belum diinput/diperiksa. Apakah Anda yakin ingin melewati dan melanjutkan validasi untuk <span className="font-extrabold">{lb}</span>?
+            </p>
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setMissingSequenceModal(null)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-50 cursor-pointer text-xs"
+              >
+                Batal (Input Dulu)
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setMissingSequenceModal(null);
+                  await handleSimpanCore();
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 font-extrabold text-white cursor-pointer text-xs shadow-sm"
+              >
+                Tetap Lanjutkan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
