@@ -270,12 +270,10 @@ export function UrutOverrideModal({
                 </div>
               ) : (
                 filteredQueue.map((item) => {
-                  const localDone = isSlotDone(item);
                   const keyCombo = `${item.idArmada.toUpperCase()}|${item.rit.toUpperCase()}`;
                   const keyTgl = tanggal ? `${tanggal}|${keyCombo}` : '';
                   const pramItem = dataPramujasaDb[keyCombo] || (keyTgl ? dataPramujasaDb[keyTgl] : undefined);
-                  const isPramDone = Boolean(pramItem);
-                  const isDone = localDone || isPramDone;
+                  const isDone = Boolean(pramItem);
 
                   const isCurrent =
                     item.idArmada === activeSlot.idArmada && item.rit === activeSlot.rit;
@@ -290,12 +288,8 @@ export function UrutOverrideModal({
                       className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer ${
                         isCurrent
                           ? 'border-[#005ea6] bg-blue-50/80 ring-2 ring-[#005ea6]/30'
-                          : isPramDone && localDone
-                          ? 'border-emerald-300 bg-emerald-50/70 hover:bg-emerald-50'
-                          : isPramDone
+                          : isDone
                           ? 'border-teal-300 bg-teal-50/60 hover:bg-teal-50'
-                          : localDone
-                          ? 'border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50'
                           : 'border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300'
                       }`}
                     >
@@ -326,7 +320,7 @@ export function UrutOverrideModal({
                             <Clock className="w-3 h-3 text-slate-400" />
                             <span>Jadwal: {item.jamJadwal || '-'}</span>
                           </div>
-                          {isPramDone && pramItem?.petugas && (
+                          {isDone && pramItem?.petugas && (
                             <div className="text-[10px] text-teal-700 font-bold">
                               Petugas: {pramItem.petugas}
                             </div>
@@ -339,17 +333,9 @@ export function UrutOverrideModal({
                           <span className="text-[10px] font-black px-2 py-1 rounded-md bg-[#005ea6] text-white">
                             Dipilih
                           </span>
-                        ) : isPramDone && localDone ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-1 rounded-md bg-emerald-100 text-emerald-800">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Sudah Input (DB & Pram)
-                          </span>
-                        ) : isPramDone ? (
+                        ) : isDone ? (
                           <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-1 rounded-md bg-teal-100 text-teal-900 border border-teal-300">
-                            <CheckCircle2 className="w-3 h-3 text-teal-600" /> Sudah Input (DATA_PRAMUJASA)
-                          </span>
-                        ) : localDone ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-1 rounded-md bg-emerald-100 text-emerald-800">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Sudah Input
+                            <CheckCircle2 className="w-3 h-3 text-teal-600" /> Sudah Input (DATABASE)
                           </span>
                         ) : (
                           <span className="text-[10px] font-bold px-2 py-1 rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200">

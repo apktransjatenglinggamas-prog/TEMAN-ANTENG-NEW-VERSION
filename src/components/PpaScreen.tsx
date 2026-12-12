@@ -1028,6 +1028,23 @@ export function PpaScreen({
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <div>
+                <label className="block text-[11px] font-black text-slate-600 mb-1">Pramudi (Manifest)</label>
+                <div className="w-full py-2.5 px-3 rounded-xl border border-slate-300 bg-white font-black text-slate-800 text-xs sm:text-sm shadow-2xs flex items-center justify-between gap-1">
+                  <span className="truncate">{namaPramudiAktif || '-'}</span>
+                  <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-black text-slate-600 mb-1">Pramujasa (Manifest)</label>
+                <div className="w-full py-2.5 px-3 rounded-xl border border-slate-300 bg-white font-black text-slate-800 text-xs sm:text-sm shadow-2xs flex items-center justify-between gap-1">
+                  <span className="truncate">{namaPramujasaAktif || '-'}</span>
+                  <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                </div>
+              </div>
+            </div>
+
             {/* Tombol Khusus untuk Lewati Urutan atau Aktifkan LBC01 */}
             <button
               type="button"
