@@ -1,4 +1,5 @@
 import {
+  DataPramujasaDbItem,
   KategoriCounts,
   KategoriKey,
   LostItemDisplay,
@@ -10,6 +11,7 @@ import {
   MasterPramudiItem,
   MasterPramujasaItem,
   MasterRitMap,
+  MasterUrutItem,
   OperasionalMap,
   OperasionalRecord,
   PramujasaRecord,
@@ -199,6 +201,7 @@ export function handleLogoutAbsensi(defaultRole: string, jamPulang: string): voi
 
 export const MASTER_SHEET_ID = '1YV4mBF9uswh2YC5ZLM5aMR_xHS1CzFhFaryTZ-xP8zA';
 export const OPERASIONAL_SHEET_ID = '1HjjitWcluc4A4_c_GJIk5UixdfVskB6cGK640RWSgPE';
+export const DB_PRAMUJASA_SHEET_ID = '18hJbl_pU9j2VPt3whlo8fF46DWmlUg51ovAizE5wkiA';
 export const LOGO_URL = 'https://i.ibb.co.com/xq9KTq7D/IMG-20261116-WA0038.jpg';
 
 export const STORAGE_TIMER_KEY = 'anteng_riwayat';
@@ -2477,11 +2480,380 @@ export function getMissingSequence(
   if (idx <= 0) return [];
 
   const precedingLb = regList.slice(0, idx);
-  const recordedLbForRit = new Set(
-    riwayat
-      .filter((r) => r && (!r.tanggal || r.tanggal === tanggal) && String(r.rit || '').toUpperCase() === String(rit || '').toUpperCase() && r.status !== 'GAGAL_KIRIM')
-      .map((r) => r.noLambung)
-  );
+  const tglCompact = String(tanggal || '').split('-').join('');
+  const ritUp = String(rit || '').toUpperCase().trim();
 
-  return precedingLb.filter((b) => !recordedLbForRit.has(b));
+  return precedingLb.filter((b) => {
+    const idPerj = `KOR01-${b}${ritUp}${tglCompact}`;
+    const inRiwayat = riwayat.some(
+      (r) =>
+        r &&
+        (!r.tanggal || r.tanggal === tanggal) &&
+        String(r.rit || '').toUpperCase().trim() === ritUp &&
+        String(r.noLambung || '').toUpperCase().trim() === b &&
+        r.status !== 'GAGAL_KIRIM'
+    );
+    const inSavedTimer = hasSavedIdPerjalanan(IDS_TIMER_KEY, idPerj);
+    const inSavedPpa = hasSavedIdPerjalanan(IDS_PPA_KEY, idPerj);
+    return !inRiwayat && !inSavedTimer && !inSavedPpa;
+  });
+}
+
+export function getDefaultUrutHarian(pola = 'REGULER'): MasterUrutItem[] {
+  const list: MasterUrutItem[] = [];
+  const pUpper = String(pola || 'REGULER').toUpperCase().trim();
+
+  const jadwalBukateja: Record<string, string[]> = {
+    R01: ['05:15', '05:25', '05:40', '05:50', '06:00', '06:10', '06:20'],
+    R02: ['06:50', '07:05', '07:20', '07:30', '07:45', '07:55', '08:05'],
+    R03: ['08:20', '08:35', '08:50', '09:05', '09:15', '09:30', '09:40'],
+    R04: ['10:00', '10:15', '10:30', '10:45', '10:55', '11:10', '11:20'],
+    R05: ['11:30', '11:45', '12:00', '12:15', '12:25', '12:40', '12:50'],
+    R06: ['13:15', '13:30', '13:45', '14:00', '14:10', '14:25', '14:35'],
+    R07: ['14:40', '14:55', '15:10', '15:25', '15:35', '15:50', '16:00'],
+    R08: ['16:40', '16:55', '17:10', '17:25', '17:35', '17:50', '18:00'],
+  };
+
+  let urutBk = 1;
+  for (let rIdx = 1; rIdx <= 8; rIdx++) {
+    const rKey = `R${pad2(rIdx)}`;
+    const startBus = rIdx % 2 === 1 ? 1 : 8;
+    const jamList = jadwalBukateja[rKey] || [];
+    for (let b = 0; b < 7; b++) {
+      const busNum = startBus + b;
+      list.push({
+        noUrut: urutBk++,
+        terminalAwal: 'BUKATEJA',
+        terminalAkhir: 'BULUPITU',
+        koridor: 'KOR01',
+        idArmada: `LB${pad2(busNum)}`,
+        rit: rKey,
+        polaOperasional: pUpper,
+        jamJadwal: jamList[b] || undefined,
+        shift: rIdx <= 4 ? 'SHIFT_1' : 'SHIFT_2',
+        status: 'AKTIF',
+      });
+    }
+  }
+
+  const jadwalBulupitu: Record<string, string[]> = {
+    R01: ['05:15', '05:30', '05:45', '06:00', '06:10', '06:20', '06:35'],
+    R02: ['06:50', '07:05', '07:20', '07:30', '07:45', '07:55', '08:05'],
+    R03: ['08:20', '08:35', '08:50', '09:05', '09:15', '09:30', '09:45'],
+    R04: ['10:00', '10:15', '10:30', '10:45', '10:55', '11:10', '11:20'],
+    R05: ['11:15', '11:30', '11:45', '12:00', '12:10', '12:25', '12:40'],
+    R06: ['13:15', '13:30', '13:45', '14:00', '14:10', '14:25', '14:35'],
+    R07: ['14:40', '14:55', '15:10', '15:25', '15:35', '15:50', '16:05'],
+    R08: ['16:40', '16:55', '17:10', '17:25', '17:35', '17:50', '18:00'],
+  };
+
+  let urutBp = 1;
+  for (let rIdx = 1; rIdx <= 8; rIdx++) {
+    const rKey = `R${pad2(rIdx)}`;
+    const startBus = rIdx % 2 === 1 ? 8 : 1;
+    const jamList = jadwalBulupitu[rKey] || [];
+    for (let b = 0; b < 7; b++) {
+      const busNum = startBus + b;
+      list.push({
+        noUrut: urutBp++,
+        terminalAwal: 'BULUPITU',
+        terminalAkhir: 'BUKATEJA',
+        koridor: 'KOR01',
+        idArmada: `LB${pad2(busNum)}`,
+        rit: rKey,
+        polaOperasional: pUpper,
+        jamJadwal: jamList[b] || undefined,
+        shift: rIdx <= 4 ? 'SHIFT_1' : 'SHIFT_2',
+        status: 'AKTIF',
+      });
+    }
+  }
+
+  return list;
+}
+
+export async function fetchMasterNoUrutHarian(): Promise<MasterUrutItem[]> {
+  const sheetNames = ['NO_URUT_HARIAN', 'No_Urut_Harian', 'URUT_HARIAN', 'NO_URUT'];
+  for (const sheetName of sheetNames) {
+    try {
+      const url = `https://docs.google.com/spreadsheets/d/${MASTER_SHEET_ID}/gviz/tq?tqx=out:json&sheet=${sheetName}&t=${Date.now()}`;
+      const res = await fetchWithTimeout(url, undefined, 12000);
+      if (!res.ok) continue;
+      const txt = await res.text();
+      const g = parseGvizJson(txt);
+      if (!g || g.status === 'error' || !g.table?.rows) continue;
+
+      const cols = g.table.cols || [];
+      const rows = g.table.rows || [];
+      const idxMap: Record<string, number> = {};
+      for (let c = 0; c < cols.length; c++) {
+        const lbl = String(cols[c]?.label || cols[c]?.id || '').toUpperCase().trim();
+        if (lbl) idxMap[lbl] = c;
+      }
+
+      let startRow = 0;
+      if (idxMap['ID_ARMADA'] === undefined && rows.length > 0) {
+        const fc = rows[0]?.c || [];
+        for (let c = 0; c < fc.length; c++) {
+          const lbl = getGvizCellText(fc[c]).toUpperCase().trim();
+          if (lbl) idxMap[lbl] = c;
+        }
+        if (idxMap['ID_ARMADA'] !== undefined) startRow = 1;
+      }
+
+      const getVal = (cells: (GvizCell | null)[], key: string, fallbackIdx = -1) => {
+        const idx = idxMap[key] !== undefined ? idxMap[key] : fallbackIdx;
+        if (idx < 0 || !cells[idx]) return '';
+        return getGvizCellText(cells[idx]);
+      };
+
+      const items: MasterUrutItem[] = [];
+      for (let i = startRow; i < rows.length; i++) {
+        const cells = rows[i]?.c || [];
+        const armadaRaw = getVal(cells, 'ID_ARMADA', 4).toUpperCase().trim();
+        const ritRaw = getVal(cells, 'ID_RIT', 5).toUpperCase().trim();
+        if (!armadaRaw || !ritRaw || armadaRaw === 'ID_ARMADA') continue;
+
+        const terminalAwal = (getVal(cells, 'TERMINAL_AWAL', 1) || getTerminalAwalFromMasterRit(armadaRaw, ritRaw)).toUpperCase().trim();
+        const terminalAkhir = (getVal(cells, 'TERMINAL_AKHIR', 2) || getTerminalAkhirFromMasterRit(armadaRaw, ritRaw)).toUpperCase().trim();
+        const koridor = (getVal(cells, 'ID_KORIDOR', 3) || 'KOR01').toUpperCase().trim();
+        const pola = (getVal(cells, 'POLA_OPERASIONAL', 6) || 'REGULER').toUpperCase().trim();
+        const jamJadwal = normalisasiJamHHMM(getVal(cells, 'JAM_BERANGKAT', 7)) || getVal(cells, 'JAM_BERANGKAT', 7) || undefined;
+        const shift = getVal(cells, 'SHIFT', 8).toUpperCase().trim() || undefined;
+        const status = getVal(cells, 'STATUS', 9).toUpperCase().trim() || 'AKTIF';
+        const noUrut = parseInt(getVal(cells, 'NO_RIT_HARIAN', 0), 10) || (items.length + 1);
+
+        items.push({
+          noUrut,
+          terminalAwal,
+          terminalAkhir,
+          koridor,
+          idArmada: armadaRaw,
+          rit: ritRaw.startsWith('R') ? ritRaw : `R${pad2(ritRaw)}`,
+          polaOperasional: pola,
+          jamJadwal,
+          shift,
+          status,
+        });
+      }
+
+      if (items.length > 0) return items;
+    } catch {
+      // try next candidate
+    }
+  }
+
+  return getDefaultUrutHarian();
+}
+
+export async function fetchDataPramujasaDb(): Promise<Record<string, DataPramujasaDbItem>> {
+  const map: Record<string, DataPramujasaDbItem> = {};
+  const urls = [
+    `https://docs.google.com/spreadsheets/d/${DB_PRAMUJASA_SHEET_ID}/gviz/tq?tqx=out:json&sheet=DATA_PRAMUJASA&t=${Date.now()}`,
+    `https://docs.google.com/spreadsheets/d/${OPERASIONAL_SHEET_ID}/gviz/tq?tqx=out:json&sheet=DATA_PRAMUJASA&t=${Date.now()}`,
+  ];
+
+  for (const url of urls) {
+    try {
+      const res = await fetchWithTimeout(url, undefined, 10000);
+      if (!res.ok) continue;
+      const txt = await res.text();
+      const g = parseGvizJson(txt);
+      if (!g || g.status === 'error' || !g.table?.rows) continue;
+
+      const cols = g.table.cols || [];
+      const rows = g.table.rows || [];
+      const idxMap: Record<string, number> = {};
+
+      for (let c = 0; c < cols.length; c++) {
+        const lbl = String(cols[c]?.label || cols[c]?.id || '').toUpperCase().trim();
+        if (lbl) idxMap[lbl] = c;
+      }
+
+      let startRow = 0;
+      if (idxMap['ID_PERJALANAN'] === undefined && rows.length > 0) {
+        const fc = rows[0]?.c || [];
+        for (let c = 0; c < fc.length; c++) {
+          const lbl = getGvizCellText(fc[c]).toUpperCase().trim();
+          if (lbl) idxMap[lbl] = c;
+        }
+        if (idxMap['ID_PERJALANAN'] !== undefined) startRow = 1;
+      }
+
+      const iIdPerj = idxMap['ID_PERJALANAN'] ?? 3;
+      const iTgl = idxMap['TANGGAL'] ?? idxMap['TANGGAL_OPERASIONAL'] ?? 1;
+      const iKor = idxMap['KORIDOR'] ?? idxMap['ID_KORIDOR'] ?? 2;
+      const iLb = idxMap['ID_ARMADA'] ?? 4;
+      const iRit = idxMap['RIT'] ?? idxMap['ID_RIT'] ?? 5;
+      const iShift = idxMap['SHIFT'] ?? 6;
+      const iPetugas = idxMap['ID_PRAMUJASA'] ?? idxMap['PRAMUJASA'] ?? 7;
+      const iStatus = idxMap['STATUS_VALIDASI'] ?? idxMap['STATUS_PERJALANAN'] ?? 25;
+
+      for (let i = startRow; i < rows.length; i++) {
+        const cells = rows[i]?.c || [];
+        const idPerj = getGvizCellText(cells[iIdPerj]).trim();
+        if (!idPerj || idPerj.toUpperCase() === 'ID_PERJALANAN') continue;
+        const lb = getGvizCellText(cells[iLb]).trim().toUpperCase();
+        const rit = getGvizCellText(cells[iRit]).trim().toUpperCase();
+        const tgl = getGvizCellText(cells[iTgl]).trim();
+        const status = getGvizCellText(cells[iStatus]).trim();
+        const item: DataPramujasaDbItem = {
+          idPerjalanan: idPerj,
+          tanggal: tgl,
+          koridor: getGvizCellText(cells[iKor]).trim().toUpperCase(),
+          noLambung: lb,
+          rit: rit,
+          shift: getGvizCellText(cells[iShift]).trim(),
+          petugas: getGvizCellText(cells[iPetugas]).trim(),
+          statusValidasi: status,
+        };
+        map[idPerj.toUpperCase()] = item;
+        if (lb && rit) {
+          map[`${lb}|${rit}`] = item;
+          if (tgl) {
+            map[`${tgl}|${lb}|${rit}`] = item;
+          }
+        }
+      }
+
+      if (Object.keys(map).length > 0) {
+        break; // Successfully loaded
+      }
+    } catch {
+      // try next
+    }
+  }
+
+  return map;
+}
+
+export interface ResolveQueueSlotParams {
+  queue: MasterUrutItem[];
+  tanggal: string;
+  koridor?: string;
+  terminalAwal?: string;
+  targetPos?: string;
+  pola?: string;
+  doneEntries: Array<{
+    tanggal?: string;
+    noLambung?: string;
+    rit?: string;
+    koridor?: string;
+    idPerjalanan?: string;
+    idPerjalananAsal?: string;
+    pos?: string;
+    status?: string;
+    waktuKirim?: string;
+    idTransaksi?: string;
+  }>;
+  savedIds?: Record<string, boolean>;
+  dataPramujasaDb?: Record<string, DataPramujasaDbItem>;
+}
+
+export function resolveNextLockedQueueSlot(
+  params: ResolveQueueSlotParams
+): MasterUrutItem | null {
+  const { queue, tanggal, koridor = 'KOR01', terminalAwal, targetPos, pola, doneEntries, savedIds = {} } = params;
+  if (!Array.isArray(queue) || queue.length === 0) return null;
+
+  const tglCompact = String(tanggal || '').split('-').join('');
+  const korUp = String(koridor || 'KOR01').toUpperCase().trim();
+  const polaUp = String(pola || '').toUpperCase().trim();
+
+  let targetTerm = String(terminalAwal || '').toUpperCase().trim();
+  if (!targetTerm && targetPos) {
+    const posUp = String(targetPos).toUpperCase();
+    if (posUp.includes('BK_BP') || posUp.endsWith('_BP')) targetTerm = 'BUKATEJA';
+    else if (posUp.includes('BP_BK') || posUp.endsWith('_BK')) targetTerm = 'BULUPITU';
+  }
+
+  const filteredQueue = queue.filter((item) => {
+    if (item.koridor && korUp && item.koridor !== korUp) return false;
+    if (targetTerm && item.terminalAwal && item.terminalAwal !== targetTerm) return false;
+    if (polaUp && item.polaOperasional && item.polaOperasional !== polaUp && item.polaOperasional !== 'REGULER') {
+      return false;
+    }
+    return true;
+  });
+
+  if (filteredQueue.length === 0) return null;
+
+  const doneSet = new Set<string>();
+  const doneList: Array<{ lb: string; rit: string; idPerj: string }> = [];
+
+  for (const entry of doneEntries || []) {
+    if (!entry || entry.status === 'GAGAL_KIRIM') continue;
+    if (entry.tanggal && tanggal && entry.tanggal !== tanggal) continue;
+
+    if (targetPos && entry.pos && entry.pos !== targetPos) continue;
+
+    const lbDirect = String(entry.noLambung || '').toUpperCase().trim();
+    const lbReplaced = String(entry.idPerjalananAsal || '').toUpperCase().trim();
+    const ritDirect = String(entry.rit || '').toUpperCase().trim();
+    const idPerj = String(entry.idPerjalanan || '').toUpperCase().trim();
+
+    if (lbDirect && ritDirect) {
+      doneSet.add(`${lbDirect}|${ritDirect}`);
+      doneList.push({ lb: lbDirect, rit: ritDirect, idPerj });
+    }
+    if (lbReplaced && ritDirect) {
+      doneSet.add(`${lbReplaced}|${ritDirect}`);
+      doneList.push({ lb: lbReplaced, rit: ritDirect, idPerj });
+    }
+    if (idPerj) {
+      doneSet.add(idPerj);
+    }
+  }
+
+  // 1. Cari slot dari riwayat input terakhir (most recently saved trip)
+  let latestRecordedIdx = -1;
+  for (const doneItem of doneList) {
+    const idx = filteredQueue.findIndex(
+      (slot) =>
+        (slot.idArmada.toUpperCase() === doneItem.lb || slot.idArmada.toUpperCase() === doneItem.idPerj) &&
+        slot.rit.toUpperCase() === doneItem.rit
+    );
+    if (idx !== -1) {
+      latestRecordedIdx = idx;
+      break;
+    }
+  }
+
+  // 2. Jika tidak ditemukan dari list urutan teratas, cari index tertinggi yang sudah tercatat
+  if (latestRecordedIdx === -1) {
+    for (let i = filteredQueue.length - 1; i >= 0; i--) {
+      const slot = filteredQueue[i];
+      const expectedId = `${slot.koridor || korUp}-${slot.idArmada}${slot.rit}${tglCompact}`;
+      const keyCombo = `${slot.idArmada}|${slot.rit}`;
+
+      const isDone =
+        doneSet.has(keyCombo) ||
+        doneSet.has(expectedId) ||
+        Boolean(savedIds[expectedId]) ||
+        (!targetPos && hasSavedIdPerjalanan(IDS_TIMER_KEY, expectedId));
+
+      if (isDone) {
+        latestRecordedIdx = i;
+        break;
+      }
+    }
+  }
+
+  // 3. Jika ada input terakhir (misal LB10 R05 pada index 30), ambil urutan berikutnya (LB11 R05 pada index 31)
+  if (latestRecordedIdx >= 0) {
+    const nextIdx = latestRecordedIdx + 1;
+    if (nextIdx < filteredQueue.length) {
+      return filteredQueue[nextIdx];
+    }
+    return filteredQueue[filteredQueue.length - 1];
+  }
+
+  // Jika belum ada input hari ini, mulai dari urutan pertama (No Urut #1)
+  return filteredQueue[0];
+}
+
+export function getNextQueueSlotAfterLastRecorded(
+  params: ResolveQueueSlotParams
+): MasterUrutItem | null {
+  return resolveNextLockedQueueSlot(params);
 }

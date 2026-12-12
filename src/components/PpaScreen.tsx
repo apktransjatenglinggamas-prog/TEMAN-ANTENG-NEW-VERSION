@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Bus, ChevronRight, Lock, Zap } from 'lucide-react';
 import {
+  DataPramujasaDbItem,
   ManifestRecord,
   MasterPosItem,
   MasterPramudiItem,
   MasterPramujasaItem,
   MasterRitMap,
+  MasterUrutItem,
   OperasionalMap,
   OperasionalRecord,
   PpaRecord,
@@ -24,6 +27,7 @@ import {
   STORAGE_TIMER_KEY,
   bacaStorage,
   getAppsScriptJson,
+  getDefaultUrutHarian,
   getMissingSequence,
   handleLogoutAbsensi,
   hitungSelisihMenit,
@@ -34,6 +38,7 @@ import {
   normalisasiJamHHMM,
   pad2,
   postAppsScriptJson,
+  resolveNextLockedQueueSlot,
   tglHariIni,
   tulisStorage,
 } from '../utils/anteng';
@@ -41,6 +46,7 @@ import { LogoutModal } from './LogoutModal';
 import { ModuleBottomBar } from './ModuleBottomBar';
 import { ModuleCornerDecor, ModuleHeader } from './ModuleHeader';
 import { PengajuanTukarModal } from './PengajuanTukarModal';
+import { UrutOverrideModal } from './UrutOverrideModal';
 import { WhatsAppShareBox } from './WhatsAppShareBox';
 
 interface PpaScreenProps {
@@ -53,6 +59,8 @@ interface PpaScreenProps {
   dataManifest?: ManifestRecord[];
   masterPramudi?: MasterPramudiItem[];
   masterPramujasa?: MasterPramujasaItem[];
+  masterUrutHarian?: MasterUrutItem[];
+  dataPramujasaDb?: Record<string, DataPramujasaDbItem>;
   onBackToLogin: () => void;
   onOpenLostFound: () => void;
   showToast: (msg: string, type?: ToastType) => void;
@@ -119,6 +127,8 @@ export function PpaScreen({
   dataManifest = [],
   masterPramudi = [],
   masterPramujasa = [],
+  masterUrutHarian,
+  dataPramujasaDb = {},
   onBackToLogin,
   onOpenLostFound,
   showToast,
@@ -129,8 +139,12 @@ export function PpaScreen({
   const [tanggal, setTanggal] = useState(tglHariIni());
   const [pos, setPos] = useState(LIST_POS_PPA[0].value);
   const [koridor, setKoridor] = useState('KOR01');
-  const [lb, setLb] = useState('LB06');
-  const [rit, setRit] = useState('R08');
+  const [manualOverrideSlot, setManualOverrideSlot] = useState<MasterUrutItem | null>(null);
+  const [isLbcActive, setIsLbcActive] = useState(false);
+  const [showOverrideModal, setShowOverrideModal] = useState(false);
+  const [justSavedSlot, setJustSavedSlot] = useState<{ lb: string; rit: string; idPerj: string } | null>(null);
+  const [lb, setLb] = useState('LB01');
+  const [rit, setRit] = useState('R01');
   const [statusPerjalanan, setStatusPerjalanan] = useState('NORMAL');
   const [idPerjalananAsal, setIdPerjalananAsal] = useState('');
   const [titikGanti, setTitikGanti] = useState('TERMINAL_AWAL');
@@ -160,6 +174,92 @@ export function PpaScreen({
         : `${koridor}-${lb}${rit}${tanggal.split('-').join('')}`,
     [koridor, lb, rit, tanggal, isCadangan, idPerjalananAsal]
   );
+
+  const targetTerminalPpa = useMemo(() => {
+    const up = String(pos || '').toUpperCase();
+    if (up.includes('BK_BP') || up.endsWith('_BP')) return 'BUKATEJA';
+    if (up.includes('BP_BK') || up.endsWith('_BK')) return 'BULUPITU';
+    return 'BUKATEJA';
+  }, [pos]);
+
+  const effectiveUrutList = useMemo<MasterUrutItem[]>(() => {
+    const base =
+      masterUrutHarian && masterUrutHarian.length > 0
+        ? masterUrutHarian
+        : getDefaultUrutHarian('REGULER');
+    const filtered = base.filter((item) => {
+      if (item.terminalAwal && item.terminalAwal.toUpperCase().trim() !== targetTerminalPpa) {
+        return false;
+      }
+      return true;
+    });
+    return filtered.length > 0 ? filtered : base;
+  }, [masterUrutHarian, targetTerminalPpa]);
+
+  const autoResolvedSlot = useMemo<MasterUrutItem | null>(() => {
+    return resolveNextLockedQueueSlot({
+      queue: effectiveUrutList,
+      tanggal,
+      koridor,
+      targetPos: pos,
+      doneEntries: riwayat,
+      dataPramujasaDb,
+    });
+  }, [effectiveUrutList, tanggal, koridor, pos, riwayat, dataPramujasaDb]);
+
+  const handleInputBusBerikutnya = () => {
+    setManualOverrideSlot(null);
+    setIsLbcActive(false);
+    setJustSavedSlot(null);
+    setLastWaMsg('');
+    setJamTiba(jamSekarangHHMM());
+    setAllPnp('0');
+    setNaikPnp('0');
+    setTurunPnp('0');
+    setKet('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    showToast('Siap validasi bus berikutnya!', 'ok');
+  };
+
+  const activeSlot = useMemo<MasterUrutItem>(() => {
+    if (manualOverrideSlot) return manualOverrideSlot;
+    if (autoResolvedSlot) return autoResolvedSlot;
+    return (
+      effectiveUrutList[0] || {
+        noUrut: 1,
+        idArmada: 'LB01',
+        rit: 'R01',
+        terminalAwal: targetTerminalPpa,
+        terminalAkhir: targetTerminalPpa === 'BUKATEJA' ? 'BULUPITU' : 'BUKATEJA',
+      }
+    );
+  }, [manualOverrideSlot, autoResolvedSlot, effectiveUrutList, targetTerminalPpa]);
+
+  useEffect(() => {
+    if (isLbcActive) {
+      setLb('LBC01');
+      setRit(activeSlot.rit);
+      setIdPerjalananAsal(activeSlot.idArmada);
+      setStatusPerjalanan('PENGGANTI');
+    } else {
+      setLb(activeSlot.idArmada);
+      setRit(activeSlot.rit);
+      setIdPerjalananAsal('');
+      setStatusPerjalanan('NORMAL');
+    }
+  }, [activeSlot, isLbcActive]);
+
+  const isSlotDoneForPpa = (slot: MasterUrutItem) => {
+    return riwayat.some(
+      (r) =>
+        r &&
+        r.tanggal === tanggal &&
+        r.pos === pos &&
+        (r.noLambung === slot.idArmada || r.idPerjalananAsal === slot.idArmada) &&
+        r.rit === slot.rit &&
+        r.status !== 'GAGAL_KIRIM'
+    );
+  };
 
   const pramudiMap = useMemo(() => bangunLookupPegawai(masterPramudi), [masterPramudi]);
   const pramujasaMap = useMemo(() => bangunLookupPegawai(masterPramujasa), [masterPramujasa]);
@@ -234,16 +334,15 @@ export function PpaScreen({
 
   const namaPramujasaAktif = useMemo(() => {
     const timerRec = timerData as (TimerLookupData & { pramujasa?: string }) | null;
-    return selesaikanNamaPegawai(
-      [
-        operasionalCocok?.idPramujasa,
-        manifestCocok?.idPramujasaShift1,
-        manifestCocok?.idPramujasaShift2,
-        timerRec?.pramujasa,
-      ],
-      pramujasaMap
-    );
-  }, [operasionalCocok, manifestCocok, timerData, pramujasaMap]);
+    const numRit = parseInt(rit.replace(/[^0-9]/g, ''), 10);
+    const isShift2 = !isNaN(numRit) && numRit >= 5;
+
+    const kandidat = isShift2
+      ? [manifestCocok?.idPramujasaShift2, operasionalCocok?.idPramujasa, timerRec?.pramujasa]
+      : [operasionalCocok?.idPramujasa, manifestCocok?.idPramujasaShift1, timerRec?.pramujasa];
+
+    return selesaikanNamaPegawai(kandidat, pramujasaMap);
+  }, [operasionalCocok, manifestCocok, timerData, pramujasaMap, rit]);
 
   // ===== ARAH dari MASTER_RIT (bukan MASTER_JADWAL, bukan ketikan manual) =====
   const ritInfo = useMemo(() => {
@@ -682,6 +781,9 @@ export function PpaScreen({
       markSavedIdPerjalanan(IDS_PPA_KEY, pl.idPerjalanan);
       tulisStorage(STORAGE_PPA_KEY, updated);
       setRiwayat(updated);
+      setManualOverrideSlot(null);
+      setIsLbcActive(false);
+      setJustSavedSlot({ lb: pl.noLambung, rit: pl.rit, idPerj: pl.idPerjalanan });
       setLastWaMsg(buildWaPpa(saved));
       showToast('Validasi PPA berhasil dikirim ke database!', 'ok');
     } finally {
@@ -782,8 +884,9 @@ export function PpaScreen({
 
   const handleReset = () => {
     setTanggal(tglHariIni());
-    setLb('LB01');
-    setRit('R01');
+    setManualOverrideSlot(null);
+    setIsLbcActive(false);
+    setJustSavedSlot(null);
     setAllPnp('0');
     setNaikPnp('0');
     setTurunPnp('0');
@@ -820,6 +923,33 @@ export function PpaScreen({
         )}
 
         <div className="p-4 sm:p-5 space-y-4">
+          {justSavedSlot && (
+            <div className="rounded-2xl border-2 border-emerald-500 bg-emerald-50 p-4 space-y-3 shadow-md animate-fade-in">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black text-sm shadow-xs">
+                    ✓
+                  </span>
+                  <div>
+                    <div className="text-sm font-black text-emerald-950">Validasi PPA Berhasil Disimpan!</div>
+                    <div className="text-xs font-bold text-emerald-800">
+                      {justSavedSlot.lb} · {justSavedSlot.rit} ({justSavedSlot.idPerj})
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleInputBusBerikutnya}
+                className="w-full py-3.5 px-4 rounded-xl bg-[#005ea6] hover:bg-[#004e8a] text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-transform active:scale-[0.98] cursor-pointer"
+              >
+                <Bus className="w-4 h-4 text-sky-200" />
+                <span>Input Bus Berikutnya ({autoResolvedSlot?.idArmada || 'Berikutnya'} · {autoResolvedSlot?.rit || ''}) ➡️</span>
+              </button>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
             <div>
               <label className="block text-xs font-black uppercase tracking-wider text-slate-800 mb-1.5">
@@ -838,7 +968,11 @@ export function PpaScreen({
               </label>
               <select
                 value={pos}
-                onChange={(e) => setPos(e.target.value)}
+                onChange={(e) => {
+                  setPos(e.target.value);
+                  setManualOverrideSlot(null);
+                  setIsLbcActive(false);
+                }}
                 className="w-full px-3 py-3 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
               >
                 {posSearah.map((p) => (
@@ -850,49 +984,66 @@ export function PpaScreen({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
-            <div>
-              <label className="block text-xs font-black text-slate-800 mb-1.5">Koridor</label>
-              <select
-                value={koridor}
-                onChange={(e) => setKoridor(e.target.value)}
-                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
-              >
-                {LIST_KORIDOR.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+          {/* No Lambung & Rit Terkunci (Tanpa Dropdown) */}
+          <div className="rounded-2xl border-2 border-[#005ea6] bg-blue-50/50 p-3 sm:p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-[#005ea6] uppercase tracking-wider flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5" /> Armada & Rit (Terkunci Otomatis)
+              </span>
+              {manualOverrideSlot ? (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500 text-white">
+                  OVERRIDE MANUAL
+                </span>
+              ) : isCadangan ? (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-600 text-white">
+                  CADANGAN LBC01
+                </span>
+              ) : (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-600 text-white flex items-center gap-1">
+                  <Zap className="w-3 h-3" /> OTOMATIS URUTAN #{activeSlot.noUrut || 1}
+                </span>
+              )}
             </div>
-            <div>
-              <label className="block text-xs font-black text-slate-800 mb-1.5">No. Lambung</label>
-              <select
-                value={lb}
-                onChange={(e) => setLb(e.target.value)}
-                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
-              >
-                {LIST_LB.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block text-[11px] font-black text-slate-600 mb-1">Koridor</label>
+                <div className="w-full py-2.5 px-2 rounded-xl border border-slate-300 bg-white font-black text-center text-slate-800 text-sm shadow-2xs">
+                  {koridor}
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-black text-slate-600 mb-1">No. Lambung</label>
+                <div className="w-full py-2.5 px-2 rounded-xl border-2 border-[#005ea6] bg-white font-black text-center text-[#005ea6] text-base sm:text-lg shadow-2xs flex items-center justify-center gap-1">
+                  <Lock className="w-3.5 h-3.5 text-slate-400" />
+                  <span>{lb}</span>
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-black text-slate-600 mb-1">Rit Ke</label>
+                <div className="w-full py-2.5 px-2 rounded-xl border-2 border-[#005ea6] bg-white font-black text-center text-[#005ea6] text-base sm:text-lg shadow-2xs flex items-center justify-center gap-1">
+                  <Lock className="w-3.5 h-3.5 text-slate-400" />
+                  <span>{rit}</span>
+                </div>
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-black text-slate-800 mb-1.5">Rit Ke</label>
-              <select
-                value={rit}
-                onChange={(e) => setRit(e.target.value)}
-                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
-              >
-                {LIST_RIT.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
+
+            {/* Tombol Khusus untuk Lewati Urutan atau Aktifkan LBC01 */}
+            <button
+              type="button"
+              onClick={() => setShowOverrideModal(true)}
+              className="w-full mt-1 py-2.5 px-3.5 rounded-xl border-2 border-amber-400 bg-linear-to-r from-amber-100 via-amber-200 to-amber-100 hover:from-amber-200 hover:to-amber-200 text-amber-950 font-black text-xs sm:text-sm flex items-center justify-between shadow-xs transition-all cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <span className="w-6 h-6 rounded-lg bg-amber-500 text-white flex items-center justify-center text-xs shadow-xs font-black">
+                  ⚠️
+                </span>
+                <span>Tombol Khusus: Armada Terlewat / LBC01</span>
+              </span>
+              <span className="text-[11px] font-extrabold text-amber-900 bg-white/70 px-2 py-0.5 rounded-md flex items-center gap-0.5">
+                Buka <ChevronRight className="w-3 h-3" />
+              </span>
+            </button>
           </div>
 
           {tampilPanelCadangan && (
@@ -1212,11 +1363,17 @@ export function PpaScreen({
 
       <ModuleBottomBar
         onOpenLostFound={onOpenLostFound}
-        onSave={() => void handleSimpan()}
+        onSave={() => {
+          if (justSavedSlot) {
+            handleInputBusBerikutnya();
+          } else {
+            void handleSimpan();
+          }
+        }}
         onOpenTukar={() => setShowTukarModal(true)}
         onLogout={() => setShowLogoutModal(true)}
         isSaving={sending}
-        saveLabel="SIMPAN DATABASE"
+        saveLabel={justSavedSlot ? 'INPUT BUS BERIKUTNYA ➡️' : 'SIMPAN DATABASE'}
       />
 
       <PengajuanTukarModal
@@ -1225,6 +1382,38 @@ export function PpaScreen({
         petugasNama={petugasNama}
         currentRole="PPA"
         showToast={showToast}
+      />
+
+      <UrutOverrideModal
+        isOpen={showOverrideModal}
+        onClose={() => setShowOverrideModal(false)}
+        title="Menu Khusus Urutan & Armada PPA"
+        subtitle={`Jadwal urutan POS ${pos}`}
+        tanggal={tanggal}
+        activeSlot={activeSlot}
+        isLbcActive={isLbcActive}
+        effectiveQueue={effectiveUrutList}
+        isSlotDone={isSlotDoneForPpa}
+        dataPramujasaDb={dataPramujasaDb}
+        onSelectSlot={(slot) => {
+          setManualOverrideSlot(slot);
+          setIsLbcActive(false);
+          showToast(`Urutan disetel manual ke ${slot.idArmada} - ${slot.rit}`, 'ok');
+        }}
+        onToggleLbc={(active) => {
+          setIsLbcActive(active);
+          if (active) {
+            showToast(`Armada cadangan LBC01 aktif menggantikan ${activeSlot.idArmada}`, 'warn');
+          } else {
+            showToast(`Kembali ke armada reguler ${activeSlot.idArmada}`, 'ok');
+          }
+        }}
+        onResetToAuto={() => {
+          setManualOverrideSlot(null);
+          setIsLbcActive(false);
+          showToast('Kembali ke urutan otomatis.', 'ok');
+        }}
+        isAutoActive={!manualOverrideSlot && !isLbcActive}
       />
 
       {missingSequenceModal && (

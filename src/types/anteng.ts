@@ -24,6 +24,7 @@ export interface MasterPramudiItem {
   nama: string;
   awalOperasional?: string;
   status: string;
+  [key: string]: unknown;
 }
 
 export interface MasterPramujasaItem {
@@ -31,6 +32,7 @@ export interface MasterPramujasaItem {
   nama: string;
   awalOperasional?: string;
   status: string;
+  [key: string]: unknown;
 }
 
 export interface MasterPetugasItem {
@@ -38,6 +40,7 @@ export interface MasterPetugasItem {
   nama: string;
   awalOperasional?: string;
   status: string;
+  [key: string]: unknown;
 }
 
 export interface OperasionalRecord {
@@ -58,6 +61,7 @@ export interface OperasionalRecord {
   idPptBulupitu?: string;
   idPptBukateja?: string;
   statusPerjalanan?: string;
+  [key: string]: unknown;
 }
 
 export type OperasionalMap = Record<string, OperasionalRecord>;
@@ -81,6 +85,7 @@ export interface ManifestRecord {
   idPptBukateja: string;
   statusGenerate?: string;
   statusOperasional?: string;
+  [key: string]: unknown;
 }
 
 export interface MasterHalteItem {
@@ -329,3 +334,30 @@ export interface PptRecord {
   titikGanti?: string;
   halteTitikGanti?: string;
 }
+
+export interface MasterUrutItem {
+  noUrut: number;
+  terminalAwal: string;
+  terminalAkhir?: string;
+  koridor: string;
+  idArmada: string;
+  rit: string;
+  polaOperasional: string;
+  jamJadwal?: string;
+  shift?: string;
+  status?: string;
+  [key: string]: unknown;
+}
+
+export interface DataPramujasaDbItem {
+  idTransaksi?: string;
+  tanggal?: string;
+  koridor?: string;
+  idPerjalanan: string;
+  noLambung: string;
+  rit: string;
+  shift?: string;
+  petugas?: string;
+  statusValidasi?: string;
+}
+

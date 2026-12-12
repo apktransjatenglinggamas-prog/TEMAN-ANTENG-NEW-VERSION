@@ -763,7 +763,7 @@ export function PramujasaScreen({
       `Pnp Manual : ${ringkasRit.totalManual}\n` +
       `Pnp Transit : ${ringkasRit.totalTransitRit || 0}\n` +
       `Pnp PPT : ${ringkasRit.totalPPTRit || 0}\n` +
-      `Total pnp : ${ringkasRit.totalRit}\n` +
+      `Total pnp : ${ringkasRit.totalKeseluruhan}\n` +
       `Pnp Turun : ${turunHalteAkhir}\n` +
       `Jam tiba : ${jamTibaAkhir}\n` +
       `Pramujasa : ${petugasNama}\n` +

@@ -1,13 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
 import {
+  AlertTriangle,
+  Bus,
+  ChevronRight,
+  Lock,
+  RefreshCw,
+  Zap,
+} from 'lucide-react';
+import {
+  DataPramujasaDbItem,
   MasterJadwalMap,
   MasterRitMap,
+  MasterUrutItem,
   OperasionalMap,
   TimerLookupData,
   TimerRecord,
   ToastType,
 } from '../types/anteng';
+import { UrutOverrideModal } from './UrutOverrideModal';
 import {
   API_TIMER,
   IDS_TIMER_KEY,
@@ -19,6 +29,7 @@ import {
   fetchPramujasaPnpTurunAkhir,
   findOperasionalRecord,
   getAppsScriptJson,
+  getDefaultUrutHarian,
   getMissingSequence,
   getTerminalAkhirFromMasterRit,
   getTerminalAwalFromMasterRit,
@@ -31,6 +42,7 @@ import {
   normalisasiJamHHMM,
   pad2,
   postAppsScriptJson,
+  resolveNextLockedQueueSlot,
   tglHariIni,
   tulisStorage,
 } from '../utils/anteng';
@@ -79,6 +91,8 @@ interface TimerScreenProps {
   dataManifest?: DataManifestSumber;
   masterPramudi?: MasterPegawaiSumber;
   masterPetugasPramujasa?: MasterPegawaiSumber;
+  masterUrutHarian?: MasterUrutItem[];
+  dataPramujasaDb?: Record<string, DataPramujasaDbItem>;
   onReloadMaster: () => Promise<void>;
   onBackToLogin: () => void;
   onOpenLostFound: () => void;
@@ -194,8 +208,10 @@ export function TimerScreen({
   masterRit,
   dataOperasional,
   dataManifest,
+  dataPramujasaDb = {},
   masterPramudi,
   masterPetugasPramujasa,
+  masterUrutHarian,
   onReloadMaster,
   onBackToLogin,
   onOpenLostFound,
@@ -206,6 +222,17 @@ export function TimerScreen({
   const [showTukarModal, setShowTukarModal] = useState(false);
   const [tanggal, setTanggal] = useState(tglHariIni());
   const [koridor, setKoridor] = useState('KOR01');
+  const [terminalTimer, setTerminalTimer] = useState<string>(() => {
+    try {
+      return localStorage.getItem('anteng_timer_terminal') || 'BUKATEJA';
+    } catch {
+      return 'BUKATEJA';
+    }
+  });
+  const [manualOverrideSlot, setManualOverrideSlot] = useState<MasterUrutItem | null>(null);
+  const [isLbcActive, setIsLbcActive] = useState(false);
+  const [showOverrideModal, setShowOverrideModal] = useState(false);
+  const [justSavedSlot, setJustSavedSlot] = useState<{ lb: string; rit: string; idPerj: string } | null>(null);
   const [lb, setLb] = useState('LB01');
   const [rit, setRit] = useState('R01');
   const [statusPerjalanan, setStatusPerjalanan] = useState('NORMAL');
@@ -259,6 +286,103 @@ export function TimerScreen({
   const polaDariOperasional = (operasionalRecord?.polaOperasional || '').toUpperCase().trim();
   const pola = polaDariOperasional || 'REGULER';
 
+  const effectiveUrutList = useMemo<MasterUrutItem[]>(() => {
+    const base =
+      masterUrutHarian && masterUrutHarian.length > 0
+        ? masterUrutHarian
+        : getDefaultUrutHarian(pola);
+    const termUp = terminalTimer.toUpperCase().trim();
+    const filtered = base.filter((item) => {
+      if (termUp && item.terminalAwal && item.terminalAwal.toUpperCase().trim() !== termUp) {
+        return false;
+      }
+      return true;
+    });
+    return filtered.length > 0 ? filtered : base;
+  }, [masterUrutHarian, pola, terminalTimer]);
+
+  const autoResolvedSlot = useMemo<MasterUrutItem | null>(() => {
+    return resolveNextLockedQueueSlot({
+      queue: effectiveUrutList,
+      tanggal,
+      koridor,
+      terminalAwal: terminalTimer,
+      pola,
+      doneEntries: riwayat,
+      dataPramujasaDb,
+    });
+  }, [effectiveUrutList, tanggal, koridor, terminalTimer, pola, riwayat, dataPramujasaDb]);
+
+  const handleInputBusBerikutnya = () => {
+    setManualOverrideSlot(null);
+    setIsLbcActive(false);
+    setJustSavedSlot(null);
+    setLastWaMsg('');
+    setServerDuplicate(false);
+    setServerConfirmedAbsent(false);
+    setAktual(jamSekarangHHMM());
+    setTotPnp('4');
+    setTrPnp('0');
+    turPnpManualRef.current = false;
+    setTurPnp('0');
+    setPramReloadTick((v) => v + 1);
+    setKendala('-');
+    setCatatan('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    showToast('Siap input bus berikutnya!', 'ok');
+  };
+
+  const activeSlot = useMemo<MasterUrutItem>(() => {
+    if (manualOverrideSlot) return manualOverrideSlot;
+    if (autoResolvedSlot) return autoResolvedSlot;
+    return (
+      effectiveUrutList[0] || {
+        noUrut: 1,
+        idArmada: 'LB01',
+        rit: 'R01',
+        terminalAwal: terminalTimer,
+        terminalAkhir: terminalTimer === 'BUKATEJA' ? 'BULUPITU' : 'BUKATEJA',
+      }
+    );
+  }, [manualOverrideSlot, autoResolvedSlot, effectiveUrutList, terminalTimer]);
+
+  useEffect(() => {
+    if (isLbcActive) {
+      setLb('LBC01');
+      setRit(activeSlot.rit);
+      setIdPerjalananAsal(activeSlot.idArmada);
+      setStatusPerjalanan('PENGGANTI');
+    } else {
+      setLb(activeSlot.idArmada);
+      setRit(activeSlot.rit);
+      setIdPerjalananAsal('');
+      setStatusPerjalanan('NORMAL');
+    }
+  }, [activeSlot, isLbcActive]);
+
+  const isSlotDoneForTimer = (slot: MasterUrutItem) => {
+    const expectedId = `KOR01-${slot.idArmada}${slot.rit}${tanggal.split('-').join('')}`;
+    return (
+      riwayat.some(
+        (r) =>
+          r &&
+          r.tanggal === tanggal &&
+          (r.noLambung === slot.idArmada || r.idPerjalananAsal === slot.idArmada) &&
+          r.rit === slot.rit &&
+          r.status !== 'GAGAL_KIRIM'
+      ) || hasSavedIdPerjalanan(IDS_TIMER_KEY, expectedId)
+    );
+  };
+
+  const handleChangeTerminal = (term: string) => {
+    setTerminalTimer(term);
+    try {
+      localStorage.setItem('anteng_timer_terminal', term);
+    } catch {}
+    setManualOverrideSlot(null);
+    setIsLbcActive(false);
+  };
+
   const lookupPramujasa = useMemo(
     () => bangunLookupPegawai(masterPetugasPramujasa),
     [masterPetugasPramujasa]
@@ -305,15 +429,22 @@ export function TimerScreen({
     const ritUp = target.rit.trim().toUpperCase();
     const tglTrim = target.tanggal.trim();
 
+    const numRit = parseInt(target.rit.replace(/[^0-9]/g, ''), 10);
+    const isShift2 = !isNaN(numRit) && numRit >= 5;
+
     const keysNama =
       role === 'PRAMUDI'
         ? ['namaPramudi', 'nama_pramudi', 'NAMA_PRAMUDI', 'pramudi', 'PRAMUDI']
-        : ['namaPramujasa', 'nama_pramujasa', 'NAMA_PRAMUJASA', 'pramujasa', 'PRAMUJASA'];
+        : isShift2
+        ? ['namaPramujasaShift2', 'nama_pramujasa_shift2', 'NAMA_PRAMUJASA_SHIFT2', 'idPramujasaShift2', 'id_pramujasa_shift2']
+        : ['namaPramujasaShift1', 'nama_pramujasa_shift1', 'NAMA_PRAMUJASA_SHIFT1', 'idPramujasaShift1', 'id_pramujasa_shift1', 'namaPramujasa', 'nama_pramujasa', 'NAMA_PRAMUJASA', 'pramujasa', 'PRAMUJASA'];
 
     const keysId =
       role === 'PRAMUDI'
         ? ['idPramudi', 'id_pramudi', 'ID_PRAMUDI']
-        : ['idPramujasa', 'id_pramujasa', 'ID_PRAMUJASA'];
+        : isShift2
+        ? ['idPramujasaShift2', 'id_pramujasa_shift2', 'ID_PRAMUJASA_SHIFT2']
+        : ['idPramujasaShift1', 'id_pramujasa_shift1', 'ID_PRAMUJASA_SHIFT1', 'idPramujasa', 'id_pramujasa', 'ID_PRAMUJASA'];
 
     const ambilDariRow = (row: DataManifestRow): string => {
       for (const k of keysNama) {
@@ -366,21 +497,6 @@ export function TimerScreen({
       }
     }
 
-    for (const row of rows) {
-      const rowLb = String(
-        row.ID_ARMADA ?? row.noLambung ?? row.no_lambung ?? row.lb ?? ''
-      )
-        .trim()
-        .toUpperCase();
-      const rowTgl = String(
-        row.TANGGAL_OPERASIONAL ?? row.tanggal ?? row.TANGGAL ?? ''
-      ).trim();
-      if (rowLb === lbUp && (!rowTgl || rowTgl === tglTrim)) {
-        const ketemu = ambilDariRow(row);
-        if (ketemu) return ketemu;
-      }
-    }
-
     return '';
   };
 
@@ -405,6 +521,9 @@ export function TimerScreen({
   }, [sumberManifestGabungan, idPerjalanan, lb, rit, tanggal, operasionalRecord, lookupPramudi]);
 
   const namaPramujasa = useMemo(() => {
+    const numRit = parseInt(rit.replace(/[^0-9]/g, ''), 10);
+    const isShift2 = !isNaN(numRit) && numRit >= 5;
+
     const fromManifest = cariDariDataManifest(
       sumberManifestGabungan,
       { idPerjalanan, noLambung: lb, rit, tanggal },
@@ -413,14 +532,9 @@ export function TimerScreen({
     if (fromManifest) return fromManifest;
 
     const op = operasionalRecord as Record<string, unknown> | undefined;
-    const raw =
-      op?.namaPramujasa ??
-      op?.nama_pramujasa ??
-      op?.ID_PRAMUJASA ??
-      op?.idPramujasa ??
-      op?.id_pramujasa ??
-      op?.pramujasa ??
-      '';
+    const raw = isShift2
+      ? (op?.idPramujasaShift2 ?? op?.namaPramujasaShift2 ?? op?.idPramujasa ?? '')
+      : (op?.idPramujasaShift1 ?? op?.namaPramujasaShift1 ?? op?.idPramujasa ?? '');
     return formatNamaValidasi(raw, lookupPramujasa, '-');
   }, [
     sumberManifestGabungan,
@@ -727,6 +841,9 @@ export function TimerScreen({
       setServerDuplicate(true);
       setServerConfirmedAbsent(false);
       setLastWaMsg(buildWaMessage(saved));
+      setManualOverrideSlot(null);
+      setIsLbcActive(false);
+      setJustSavedSlot({ lb: pl.noLambung, rit: pl.rit, idPerj: pl.idPerjalanan });
       showToast('Data Timer berhasil dikirim ke database!', 'ok');
     } finally {
       setSending(false);
@@ -837,8 +954,9 @@ export function TimerScreen({
   const handleReset = () => {
     setTanggal(tglHariIni());
     setKoridor('KOR01');
-    setLb('LB01');
-    setRit('R01');
+    setManualOverrideSlot(null);
+    setIsLbcActive(false);
+    setJustSavedSlot(null);
     setAktual(jamSekarangHHMM());
     setTotPnp('4');
     setTrPnp('0');
@@ -882,6 +1000,33 @@ export function TimerScreen({
         )}
 
         <div className="p-4 sm:p-5 space-y-4">
+          {justSavedSlot && (
+            <div className="rounded-2xl border-2 border-emerald-500 bg-emerald-50 p-4 space-y-3 shadow-md animate-fade-in">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black text-sm shadow-xs">
+                    ✓
+                  </span>
+                  <div>
+                    <div className="text-sm font-black text-emerald-950">Data Timer Berhasil Disimpan!</div>
+                    <div className="text-xs font-bold text-emerald-800">
+                      {justSavedSlot.lb} · {justSavedSlot.rit} ({justSavedSlot.idPerj})
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleInputBusBerikutnya}
+                className="w-full py-3.5 px-4 rounded-xl bg-[#005ea6] hover:bg-[#004e8a] text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-transform active:scale-[0.98] cursor-pointer"
+              >
+                <Bus className="w-4 h-4 text-sky-200" />
+                <span>Input Bus Berikutnya ({autoResolvedSlot?.idArmada || 'Berikutnya'} · {autoResolvedSlot?.rit || ''}) ➡️</span>
+              </button>
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-black uppercase tracking-wider text-slate-800 mb-1.5">
               Tanggal Operasional
@@ -894,49 +1039,97 @@ export function TimerScreen({
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
-            <div>
-              <label className="block text-xs font-black text-slate-800 mb-1.5">Koridor</label>
-              <select
-                value={koridor}
-                onChange={(e) => setKoridor(e.target.value)}
-                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
+          {/* Pemilihan Terminal Keberangkatan Timer */}
+          <div>
+            <label className="block text-xs font-black uppercase tracking-wider text-slate-800 mb-1.5">
+              Terminal Keberangkatan Timer
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleChangeTerminal('BUKATEJA')}
+                className={`py-2.5 px-3 rounded-2xl font-black text-xs sm:text-sm border-2 transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                  terminalTimer === 'BUKATEJA'
+                    ? 'border-[#005ea6] bg-[#005ea6] text-white shadow-md'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                }`}
               >
-                {LIST_KORIDOR.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-black text-slate-800 mb-1.5">No. Lambung</label>
-              <select
-                value={lb}
-                onChange={(e) => setLb(e.target.value)}
-                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
+                <span>📍 Terminal Bukateja</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeTerminal('BULUPITU')}
+                className={`py-2.5 px-3 rounded-2xl font-black text-xs sm:text-sm border-2 transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                  terminalTimer === 'BULUPITU'
+                    ? 'border-[#005ea6] bg-[#005ea6] text-white shadow-md'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                }`}
               >
-                {LIST_LB.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                <span>📍 Terminal Bulupitu</span>
+              </button>
             </div>
-            <div>
-              <label className="block text-xs font-black text-slate-800 mb-1.5">Rit Ke</label>
-              <select
-                value={rit}
-                onChange={(e) => setRit(e.target.value)}
-                className="w-full px-2 py-2.5 rounded-2xl border-2 border-[#005ea6] font-black text-center bg-white text-slate-900 text-base shadow-xs"
-              >
-                {LIST_RIT.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+          </div>
+
+          {/* No Lambung & Rit Terkunci (Tanpa Dropdown) */}
+          <div className="rounded-2xl border-2 border-[#005ea6] bg-blue-50/50 p-3 sm:p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-[#005ea6] uppercase tracking-wider flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5" /> Armada & Rit (Terkunci Otomatis)
+              </span>
+              {manualOverrideSlot ? (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500 text-white">
+                  OVERRIDE MANUAL
+                </span>
+              ) : isCadangan ? (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-600 text-white">
+                  CADANGAN LBC01
+                </span>
+              ) : (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-600 text-white flex items-center gap-1">
+                  <Zap className="w-3 h-3" /> OTOMATIS URUTAN #{activeSlot.noUrut || 1}
+                </span>
+              )}
             </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block text-[11px] font-black text-slate-600 mb-1">Koridor</label>
+                <div className="w-full py-2.5 px-2 rounded-xl border border-slate-300 bg-white font-black text-center text-slate-800 text-sm shadow-2xs">
+                  {koridor}
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-black text-slate-600 mb-1">No. Lambung</label>
+                <div className="w-full py-2.5 px-2 rounded-xl border-2 border-[#005ea6] bg-white font-black text-center text-[#005ea6] text-base sm:text-lg shadow-2xs flex items-center justify-center gap-1">
+                  <Lock className="w-3.5 h-3.5 text-slate-400" />
+                  <span>{lb}</span>
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-black text-slate-600 mb-1">Rit Ke</label>
+                <div className="w-full py-2.5 px-2 rounded-xl border-2 border-[#005ea6] bg-white font-black text-center text-[#005ea6] text-base sm:text-lg shadow-2xs flex items-center justify-center gap-1">
+                  <Lock className="w-3.5 h-3.5 text-slate-400" />
+                  <span>{rit}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Tombol Khusus untuk Lewati Urutan atau Aktifkan LBC01 */}
+            <button
+              type="button"
+              onClick={() => setShowOverrideModal(true)}
+              className="w-full mt-1 py-2.5 px-3.5 rounded-xl border-2 border-amber-400 bg-linear-to-r from-amber-100 via-amber-200 to-amber-100 hover:from-amber-200 hover:to-amber-200 text-amber-950 font-black text-xs sm:text-sm flex items-center justify-between shadow-xs transition-all cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <span className="w-6 h-6 rounded-lg bg-amber-500 text-white flex items-center justify-center text-xs shadow-xs font-black">
+                  ⚠️
+                </span>
+                <span>Tombol Khusus: Armada Terlewat / LBC01</span>
+              </span>
+              <span className="text-[11px] font-extrabold text-amber-900 bg-white/70 px-2 py-0.5 rounded-md flex items-center gap-0.5">
+                Buka <ChevronRight className="w-3 h-3" />
+              </span>
+            </button>
           </div>
 
           {tampilPanelCadangan && (
@@ -1308,11 +1501,17 @@ export function TimerScreen({
 
       <ModuleBottomBar
         onOpenLostFound={onOpenLostFound}
-        onSave={() => void handleSimpan()}
+        onSave={() => {
+          if (justSavedSlot) {
+            handleInputBusBerikutnya();
+          } else {
+            void handleSimpan();
+          }
+        }}
         onOpenTukar={() => setShowTukarModal(true)}
         onLogout={() => setShowLogoutModal(true)}
         isSaving={sending}
-        saveLabel="SIMPAN DATABASE"
+        saveLabel={justSavedSlot ? 'INPUT BUS BERIKUTNYA ➡️' : 'SIMPAN DATABASE'}
       />
 
       <PengajuanTukarModal
@@ -1322,6 +1521,38 @@ export function TimerScreen({
         currentRole="TIMER"
         showToast={showToast}
         dataOperasional={dataOperasional}
+      />
+
+      <UrutOverrideModal
+        isOpen={showOverrideModal}
+        onClose={() => setShowOverrideModal(false)}
+        title="Menu Khusus Urutan & Armada Timer"
+        subtitle={`Jadwal keberangkatan Terminal ${terminalTimer}`}
+        tanggal={tanggal}
+        activeSlot={activeSlot}
+        isLbcActive={isLbcActive}
+        effectiveQueue={effectiveUrutList}
+        isSlotDone={isSlotDoneForTimer}
+        dataPramujasaDb={dataPramujasaDb}
+        onSelectSlot={(slot) => {
+          setManualOverrideSlot(slot);
+          setIsLbcActive(false);
+          showToast(`Urutan disetel manual ke ${slot.idArmada} - ${slot.rit}`, 'ok');
+        }}
+        onToggleLbc={(active) => {
+          setIsLbcActive(active);
+          if (active) {
+            showToast(`Armada cadangan LBC01 aktif menggantikan ${activeSlot.idArmada}`, 'warn');
+          } else {
+            showToast(`Kembali ke armada reguler ${activeSlot.idArmada}`, 'ok');
+          }
+        }}
+        onResetToAuto={() => {
+          setManualOverrideSlot(null);
+          setIsLbcActive(false);
+          showToast('Kembali ke urutan otomatis.', 'ok');
+        }}
+        isAutoActive={!manualOverrideSlot && !isLbcActive}
       />
 
       {missingSequenceModal && (

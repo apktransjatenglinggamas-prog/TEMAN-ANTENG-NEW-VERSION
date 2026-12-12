@@ -9,6 +9,7 @@ import { PramujasaScreen } from './components/PramujasaScreen';
 import { OfflineIndicator } from './components/PwaHelpers';
 import { TimerScreen } from './components/TimerScreen';
 import {
+  DataPramujasaDbItem,
   ManifestRecord,
   MasterHalteItem,
   MasterJadwalMap,
@@ -17,6 +18,7 @@ import {
   MasterPramudiItem,
   MasterPramujasaItem,
   MasterRitMap,
+  MasterUrutItem,
   OperasionalMap,
   RoleType,
   ScreenId,
@@ -26,9 +28,11 @@ import {
 import {
   fetchDataManifest,
   fetchDataOperasional,
+  fetchDataPramujasaDb,
   fetchMasterData,
   fetchMasterHalte,
   fetchMasterKasir,
+  fetchMasterNoUrutHarian,
   fetchMasterPetugasPpa,
   fetchMasterPetugasTimer,
   fetchMasterPos,
@@ -125,6 +129,8 @@ export default function App() {
   const [masterKasir, setMasterKasir] = useState<MasterPetugasItem[]>([]);
   const [dataOperasional, setDataOperasional] = useState<OperasionalMap>({});
   const [dataManifest, setDataManifest] = useState<ManifestRecord[]>([]);
+  const [masterUrutHarian, setMasterUrutHarian] = useState<MasterUrutItem[]>([]);
+  const [dataPramujasaDb, setDataPramujasaDb] = useState<Record<string, DataPramujasaDbItem>>({});
 
   const [globalLoading, setGlobalLoading] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: ToastType } | null>(null);
@@ -190,6 +196,8 @@ export default function App() {
       kasirList,
       operasionalMap,
       manifestList,
+      urutList,
+      pramDb,
     ] = await Promise.all([
       fetchMasterData(),
       fetchMasterPramudi(),
@@ -201,6 +209,8 @@ export default function App() {
       fetchMasterKasir(),
       fetchDataOperasional(),
       fetchDataManifest(),
+      fetchMasterNoUrutHarian(),
+      fetchDataPramujasaDb(),
     ]);
     if (Object.keys(jadwal).length > 0) {
       setMasterJadwal(jadwal);
@@ -235,12 +245,24 @@ export default function App() {
     if (manifestList.length > 0) {
       setDataManifest(manifestList);
     }
+    if (urutList.length > 0) {
+      setMasterUrutHarian(urutList);
+    }
+    if (Object.keys(pramDb || {}).length > 0) {
+      setDataPramujasaDb(pramDb);
+    }
   }, []);
 
   const reloadOperasional = useCallback(async (): Promise<OperasionalMap> => {
-    const map = await fetchDataOperasional();
+    const [map, pramDb] = await Promise.all([
+      fetchDataOperasional(),
+      fetchDataPramujasaDb(),
+    ]);
     if (Object.keys(map).length > 0) {
       setDataOperasional(map);
+    }
+    if (Object.keys(pramDb || {}).length > 0) {
+      setDataPramujasaDb(pramDb);
     }
     return map;
   }, []);
@@ -368,8 +390,10 @@ export default function App() {
           masterRit={masterRit}
           dataOperasional={dataOperasional}
           dataManifest={dataManifest}
+          dataPramujasaDb={dataPramujasaDb}
           masterPramudi={masterPramudi}
           masterPetugasPramujasa={masterPramujasa}
+          masterUrutHarian={masterUrutHarian}
           onReloadMaster={loadMaster}
           onBackToLogin={backToLogin}
           onOpenLostFound={() => openLostFound('s2')}
@@ -394,8 +418,10 @@ export default function App() {
           masterPos={masterPos}
           dataOperasional={dataOperasional}
           dataManifest={dataManifest}
+          dataPramujasaDb={dataPramujasaDb}
           masterPramudi={masterPramudi}
           masterPramujasa={masterPramujasa}
+          masterUrutHarian={masterUrutHarian}
           onBackToLogin={backToLogin}
           onOpenLostFound={() => openLostFound('s4')}
           showToast={showToast}
